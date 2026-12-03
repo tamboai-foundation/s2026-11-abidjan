@@ -29,5 +29,5 @@ Posez vos questions à votre Team Lead, puis à la formation (contact@tamboai.co
 -Test Git :  Daniel Ouattara
 - Test Git : Yvan Todem
 - Test Git : Firmin Angelo
-
+- Test Git : Hope ALOKPO
 - Test Git : Ghislain Fokou
