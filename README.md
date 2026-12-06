@@ -31,3 +31,4 @@ Posez vos questions à votre Team Lead, puis à la formation (contact@tamboai.co
 - Test Git : Firmin Angelo
 - Test Git : Hope ALOKPO
 - Test Git : Ghislain Fokou
+- Test Git : Ibrahima Niasse Diouf
