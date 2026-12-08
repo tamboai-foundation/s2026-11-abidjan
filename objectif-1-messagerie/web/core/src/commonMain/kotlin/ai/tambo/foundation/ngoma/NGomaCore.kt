@@ -4,8 +4,9 @@ package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.generated.registerAllTModels
 import ai.tambo.foundation.ngoma.models.Note
-import ai.tambo.tmodeler.ms.ext.filter
-import ai.tambo.tmodeler.ms.ext.lazy
+import ai.tambo.tmodeler.ms.ext.all
+import ai.tambo.tmodeler.ms.ext.save
+import ai.tambo.tmodeler.scheduler.TGate
 import ai.tambo.tmodeler.tmodelerInit
 import kotlin.js.ExperimentalJsExport
 import kotlin.js.JsExport
@@ -30,14 +31,23 @@ object NGomaCore {
     }
 
     fun createNote(title: String, content: String): Double {
-        val note = Note()
-        note.title_ = title
-        note.content_ = content
-        note.isave()
+        TGate.data {
+            val note = Note()
+            note.title_ = title
+            note.content_ = content
+            Note.tms.save(note)
+        }
         return 1.0
     }
 
-    fun noteCount(): Double = Note.tms.with(Note()).lazy().filter().coreBuild().size.toDouble()
+    fun noteCount(cb: (Double) -> Unit) {
+        TGate.data {
+            val count = Note.tms.all().size.toDouble()
+            TGate.main {
+                cb(count)
+            }
+        }
+    }
 }
 
 @JsExport
@@ -54,4 +64,34 @@ fun ngomaCreateNote(title: String, content: String): Double = NGomaCore.createNo
 
 @JsExport
 @JsName("ngomaNoteCount")
-fun ngomaNoteCount(): Double = NGomaCore.noteCount()
+fun ngomaNoteCount(cb: (Double) -> Unit) = NGomaCore.noteCount(cb)
+
+@JsExport
+@JsName("ngomaListPosts")
+fun ngomaListPosts(cb: (String) -> Unit) = PostController.listPosts(cb)
+
+@JsExport
+@JsName("ngomaPublishPost")
+fun ngomaPublishPost(
+    authorId: Double,
+    authorName: String,
+    caption: String,
+    mediaUrl: String,
+    mediaType: String,
+    cb: (String) -> Unit,
+) = PostController.publishPost(authorId, authorName, caption, mediaUrl, mediaType, cb)
+
+@JsExport
+@JsName("ngomaEditPost")
+fun ngomaEditPost(postId: Double, authorId: Double, caption: String, cb: (String) -> Unit) =
+    PostController.editPost(postId, authorId, caption, cb)
+
+@JsExport
+@JsName("ngomaRemovePost")
+fun ngomaRemovePost(postId: Double, authorId: Double, cb: (String) -> Unit) =
+    PostController.removePost(postId, authorId, cb)
+
+@JsExport
+@JsName("ngomaTogglePostLike")
+fun ngomaTogglePostLike(postId: Double, userId: Double, userName: String, cb: (String) -> Unit) =
+    PostController.toggleLike(postId, userId, userName, cb)
