@@ -55,3 +55,48 @@ fun ngomaCreateNote(title: String, content: String): Double = NGomaCore.createNo
 @JsExport
 @JsName("ngomaNoteCount")
 fun ngomaNoteCount(): Double = NGomaCore.noteCount()
+
+@JsExport
+@JsName("ngomaCommentList")
+fun ngomaCommentList(postId: Double): String =
+    CommentCore.list(postId)
+
+@JsExport
+@JsName("ngomaCommentAdd")
+fun ngomaCommentAdd(
+    postId: Double,
+    authorId: Double,
+    text: String,
+    parentId: Double
+): Double =
+    CommentCore.add(postId, authorId, text, parentId)
+
+@JsExport
+@JsName("ngomaCommentEdit")
+fun ngomaCommentEdit(
+    commentId: Double,
+    userId: Double,
+    text: String
+): Boolean =
+    CommentCore.edit(commentId, userId, text)
+
+@JsExport
+@JsName("ngomaCommentDelete")
+fun ngomaCommentDelete(
+    commentId: Double,
+    userId: Double
+): Boolean =
+    CommentCore.delete(commentId, userId)
+
+@JsExport
+@JsName("ngomaCommentToggleLike")
+fun ngomaCommentToggleLike(
+    commentId: Double,
+    userId: Double
+): Boolean =
+    CommentCore.toggleLike(commentId, userId)
+
+@JsExport
+@JsName("ngomaCommentDeleteByPost")
+fun ngomaCommentDeleteByPost(postId: Double): Boolean =
+    CommentCore.deleteByPost(postId)
