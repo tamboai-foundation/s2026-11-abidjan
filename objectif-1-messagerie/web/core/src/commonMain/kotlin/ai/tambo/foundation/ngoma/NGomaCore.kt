@@ -4,42 +4,57 @@ package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.generated.registerAllTModels
 import ai.tambo.foundation.ngoma.models.Note
-import ai.tambo.tmodeler.ms.ext.filter
-import ai.tambo.tmodeler.ms.ext.lazy
+import ai.tambo.tmodeler.scheduler.TGate
+import ai.tambo.tmodeler.ms.ext.save
 import ai.tambo.tmodeler.tmodelerInit
 import kotlin.js.ExperimentalJsExport
 import kotlin.js.JsExport
 import kotlin.js.JsName
 
 /**
- * Point d'entrée Kotlin/Wasm : seulement l'initialisation de TModeler et un exemple de modèle (Note).
- * Les ids transitent en nombres JS ; le contenu est renvoyé en JSON (String).
+ * Point d'entrée Kotlin/Wasm de NGoma.
+ *
+ * Initialise TModeler et expose les opérations
+ * nécessaires à l'interface React.
  */
 object NGomaCore {
-    // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
     const val DB_VERSION = 1
 
     private var ready = false
 
+    /**
+     * Initialise TModeler et enregistre les modèles.
+     */
     fun init(dbName: String): Boolean {
         if (ready) return true
+
         registerAllTModels()
-        if (!tmodelerInit("$dbName-$DB_VERSION")) return false
+
+        if (!tmodelerInit("$dbName-$DB_VERSION")) {
+            return false
+        }
+
         ready = true
         return true
     }
 
+    /**
+     * Crée une note avec les opérations publiques TModeler.
+     */
     fun createNote(title: String, content: String): Double {
-        val note = Note()
-        note.title_ = title
-        note.content_ = content
-        note.isave()
+        TGate.data {
+            val note = Note()
+            note.title_ = title
+            note.content_ = content
+            Note.tms.save(note)
+        }
         return 1.0
     }
-
-    fun noteCount(): Double = Note.tms.with(Note()).lazy().filter().coreBuild().size.toDouble()
 }
 
+/**
+ * Initialise le core depuis JavaScript.
+ */
 @JsExport
 @JsName("ngomaInit")
 fun ngomaInit(dbName: String): Boolean = try {
@@ -48,10 +63,10 @@ fun ngomaInit(dbName: String): Boolean = try {
     false
 }
 
+/**
+ * Crée une note depuis JavaScript.
+ */
 @JsExport
 @JsName("ngomaCreateNote")
-fun ngomaCreateNote(title: String, content: String): Double = NGomaCore.createNote(title, content)
-
-@JsExport
-@JsName("ngomaNoteCount")
-fun ngomaNoteCount(): Double = NGomaCore.noteCount()
+fun ngomaCreateNote(title: String, content: String): Double =
+    NGomaCore.createNote(title, content)
