@@ -1,52 +1,144 @@
-import { useState } from 'react'
-import { messagingBridge, type User } from '../lib/bridge'
+
+import { useCallback, useEffect, useState } from 'react'
+
+import {
+  accountBridge,
+  messagingBridge,
+  type User,
+} from '../lib/bridge'
+
 import Home from './Home'
 import VideoFeed from './VideoFeed'
 import People from './People'
 import Profile from './Profile'
 
-export type Tab = 'messages' | 'videos' | 'people' | 'profile'
+export type Tab =
+  | 'messages'
+  | 'videos'
+  | 'people'
+  | 'profile'
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
+const TABS: {
+  id: Tab
+  label: string
+  icon: string
+}[] = [
   { id: 'messages', label: 'Messages', icon: '💬' },
   { id: 'videos', label: 'Vidéos', icon: '▶️' },
   { id: 'people', label: 'Personnes', icon: '👥' },
   { id: 'profile', label: 'Profil', icon: '🙂' },
 ]
 
-/** Cadre de l'application : une barre d'onglets (à gauche sur grand écran, en bas sur mobile) et l'écran actif. */
-export default function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
+export default function Shell({
+  user,
+  onLogout,
+}: {
+  user: User
+  onLogout: () => void
+}) {
   const [tab, setTab] = useState<Tab>('messages')
-  // Demande d'ouverture d'une conversation avec une personne (bouton « Écrire » de l'écran Personnes)
-  const [openChatWith, setOpenChatWith] = useState<string | null>(null)
 
-  function writeTo(name: string) {
-    setOpenChatWith(name)
+  // Utilisateur avec lequel ouvrir une conversation directe.
+  const [openChatWith, setOpenChatWith] =
+    useState<User | null>(null)
+
+  /**
+   * Initialise les conversations de l'utilisateur connecté.
+   * Réinitialise les données locales de messagerie à la déconnexion.
+   */
+  useEffect(() => {
+    void messagingBridge.setCurrentUser(user.id).catch((error) => {
+      console.error(
+        'Messaging initialization failed:',
+        error
+      )
+    })
+
+    return () => {
+      void messagingBridge.setCurrentUser(null).catch((error) => {
+        console.error(
+          'Messaging cleanup failed:',
+          error
+        )
+      })
+    }
+  }, [user.id])
+
+  /**
+   * Ouvre l'onglet Messages avec l'utilisateur sélectionné.
+   */
+  const writeTo = useCallback((targetUser: User) => {
+    setOpenChatWith(targetUser)
     setTab('messages')
-  }
+  }, [])
+
+  /**
+   * Appelé lorsque Home a terminé le traitement
+   * de l'ouverture de la conversation.
+   */
+  const handleChatOpened = useCallback(() => {
+    setOpenChatWith(null)
+  }, [])
 
   return (
     <div className="h-full flex flex-col-reverse md:flex-row bg-page">
+
+      {/* Navigation principale */}
       <nav className="shrink-0 bg-white border-t md:border-t-0 md:border-r border-hairline flex md:flex-col items-center justify-around md:justify-start md:gap-2 md:w-[76px] md:py-4">
-        {TABS.map((t) => (
+        {TABS.map((item) => (
           <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            aria-label={t.label}
-            className={`flex flex-col items-center gap-0.5 px-3 py-2 text-[11px] font-semibold rounded-xl ${tab === t.id ? 'text-brand bg-brand-50' : 'text-secondary'}`}
+            key={item.id}
+            onClick={() => setTab(item.id)}
+            aria-label={item.label}
+            aria-current={tab === item.id ? 'page' : undefined}
+            className={`flex flex-col items-center gap-0.5 px-3 py-2 text-[11px] font-semibold rounded-xl ${
+              tab === item.id
+                ? 'text-brand bg-brand-50'
+                : 'text-secondary'
+            }`}
           >
-            <span className="text-xl leading-none">{t.icon}</span>
-            {t.label}
+            <span className="text-xl leading-none">
+              {item.icon}
+            </span>
+            {item.label}
           </button>
         ))}
       </nav>
+
+      {/* Contenu principal */}
       <div className="flex-1 min-h-0 min-w-0">
+
+        {/* Messagerie */}
         {tab === 'messages' && (
-          <Home user={user} bridge={messagingBridge} onLogout={onLogout} openChatWith={openChatWith} onChatOpened={() => setOpenChatWith(null)} />
+          <Home
+            user={user}
+            bridge={messagingBridge}
+            accountBridge={accountBridge}
+            onLogout={onLogout}
+            openChatWith={openChatWith}
+            onChatOpened={handleChatOpened}
+          />
         )}
+
+        {/* Fil vidéo */}
         {tab === 'videos' && <VideoFeed />}
-        {tab === 'people' && <People onWrite={writeTo} />}
-        {tab === 'profile' && <Profile onLogout={onLogout} onDeleted={onLogout} />}
+
+        {/* Liste des utilisateurs */}
+        {tab === 'people' && (
+          <People
+            currentUser={user}
+            onWrite={writeTo}
+          />
+        )}
+
+        {/* Profil */}
+        {tab === 'profile' && (
+          <Profile
+            user={user}
+            onLogout={onLogout}
+            onDeleted={onLogout}
+          />
+        )}
       </div>
     </div>
   )

@@ -9,10 +9,12 @@ import ai.tambo.tmodeler.ms.Tms
 class User : TModel<User>() {
 
     var name = TextField().default("")
+    var identifier = TextField().default("")
     var bio = TextField().nullable()
     var joinedAt = TimeField().nullable()
 
     @TMignore var name_ by name
+    @TMignore var identifier_ by identifier
     @TMignore var bio_ by bio
     @TMignore var joinedAt_ by joinedAt
 
