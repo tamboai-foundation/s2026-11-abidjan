@@ -30,3 +30,10 @@ npm run sync:core
 ```
   Le core est copié dans `src/core` (jamais dans `public/` : Vite refuse d'y importer du code) et chargé par `src/lib/tm.ts` ; sans lui l'interface marche avec les mocks.
 - Règles TModeler web : `TextField` / `BoolField` avec `.default(...)` ; nom de base = nom + version (`DB_VERSION` dans `NGomaCore.kt`, l'incrémenter repart d'une base vide).
+
+## Intégration TModeler (Comptes & Vidéos — F1-16)
+Les modules **Comptes** et **Vidéos** sont branchés sur le core Kotlin/Wasm tout en gardant un repli automatique sur les mocks si le bundle Wasm n'est pas généré :
+- **Comptes (`User`, `Session`)** : `AccountCore.kt` et `src/lib/accountBridge.ts` gèrent l'inscription, la connexion, la restauration de session et la gestion du profil dans TModeler (`DB_VERSION = 2`). *(Mode démo : les mots de passe ne sont pas encore vérifiés.)*
+- **Publications & Likes (`Post`, `PostLike`)** : `PostController.kt` exécute les opérations CRUD et le basculement des likes dans `TGate.data` / `TGate.main`, relié à l'écran `VideoFeed` via `src/lib/videoBridge.ts`.
+- **Commentaires (`Comment`, `CommentLike`)** : `CommentCore.kt` gère les commentaires, réponses et likes associés ; la suppression d'une publication nettoie ses likes et commentaires liés.
+- **Identité courante** : `src/lib/bridge.ts` expose `getCurrentUserId()` à partir de la session TModeler active au lieu de la constante mock `ME`.
