@@ -1,8 +1,8 @@
-// Chargement du core Kotlin/Wasm (TModeler) : initialisation, exemple Note et pont Posts/PostLikes.
+// Chargement du core Kotlin/Wasm (TModeler) : initialisation, exemple Note, Posts/PostLikes et Comment/CommentLikes.
 // Le core est construit par `npm run core:build` puis copié par `npm run sync:core` dans src/core.
 // Sans lui, l'interface fonctionne quand même avec les mocks.
 import { DB_NAME } from './config'
-import type { Post } from './types'
+import type { Post, PostComment } from './types'
 
 type NGomaCore = {
   ngomaInit(dbName: string): boolean
@@ -20,6 +20,12 @@ type NGomaCore = {
   ngomaEditPost(postId: number, authorId: number, caption: string, cb: (json: string) => void): void
   ngomaRemovePost(postId: number, authorId: number, cb: (json: string) => void): void
   ngomaTogglePostLike(postId: number, userId: number, userName: string, cb: (json: string) => void): void
+  ngomaCommentList(postId: number, cb: (json: string) => void): void
+  ngomaCommentAdd(postId: number, authorId: number, text: string, parentId: number, cb: (json: string) => void): void
+  ngomaCommentEdit(commentId: number, userId: number, text: string, cb: (json: string) => void): void
+  ngomaCommentDelete(commentId: number, userId: number, cb: (json: string) => void): void
+  ngomaCommentToggleLike(commentId: number, userId: number, cb: (json: string) => void): void
+  ngomaCommentDeleteByPost(postId: number, cb: (json: string) => void): void
 }
 
 let core: NGomaCore | null = null
@@ -64,12 +70,12 @@ export function createNote(title: string, content: string): boolean {
   return true
 }
 
-function callPostsCore(invoke: (c: NGomaCore, cb: (json: string) => void) => void): Promise<Post[] | null> {
+function callJsonCore<T>(invoke: (c: NGomaCore, cb: (json: string) => void) => void): Promise<T | null> {
   if (!core) return Promise.resolve(null)
   return new Promise((resolve) => {
     invoke(core!, (raw) => {
       try {
-        resolve(JSON.parse(raw) as Post[])
+        resolve(JSON.parse(raw) as T)
       } catch {
         resolve(null)
       }
@@ -78,7 +84,7 @@ function callPostsCore(invoke: (c: NGomaCore, cb: (json: string) => void) => voi
 }
 
 export function listPostsFromCore(): Promise<Post[] | null> {
-  return callPostsCore((c, cb) => c.ngomaListPosts(cb))
+  return callJsonCore<Post[]>((c, cb) => c.ngomaListPosts(cb))
 }
 
 export function publishPostInCore(
@@ -88,17 +94,42 @@ export function publishPostInCore(
   mediaUrl: string,
   mediaType: string,
 ): Promise<Post[] | null> {
-  return callPostsCore((c, cb) => c.ngomaPublishPost(authorId, authorName, caption, mediaUrl, mediaType, cb))
+  return callJsonCore<Post[]>((c, cb) => c.ngomaPublishPost(authorId, authorName, caption, mediaUrl, mediaType, cb))
 }
 
 export function editPostInCore(postId: number, authorId: number, caption: string): Promise<Post[] | null> {
-  return callPostsCore((c, cb) => c.ngomaEditPost(postId, authorId, caption, cb))
+  return callJsonCore<Post[]>((c, cb) => c.ngomaEditPost(postId, authorId, caption, cb))
 }
 
 export function removePostInCore(postId: number, authorId: number): Promise<Post[] | null> {
-  return callPostsCore((c, cb) => c.ngomaRemovePost(postId, authorId, cb))
+  return callJsonCore<Post[]>((c, cb) => c.ngomaRemovePost(postId, authorId, cb))
 }
 
 export function togglePostLikeInCore(postId: number, userId: number, userName: string): Promise<Post[] | null> {
-  return callPostsCore((c, cb) => c.ngomaTogglePostLike(postId, userId, userName, cb))
+  return callJsonCore<Post[]>((c, cb) => c.ngomaTogglePostLike(postId, userId, userName, cb))
+}
+
+export function listCommentsFromCore(postId: number): Promise<PostComment[] | null> {
+  return callJsonCore<PostComment[]>((c, cb) => c.ngomaCommentList(postId, cb))
+}
+
+export function addCommentInCore(
+  postId: number,
+  authorId: number,
+  text: string,
+  parentId = 0,
+): Promise<PostComment[] | null> {
+  return callJsonCore<PostComment[]>((c, cb) => c.ngomaCommentAdd(postId, authorId, text, parentId, cb))
+}
+
+export function editCommentInCore(commentId: number, userId: number, text: string): Promise<PostComment[] | null> {
+  return callJsonCore<PostComment[]>((c, cb) => c.ngomaCommentEdit(commentId, userId, text, cb))
+}
+
+export function deleteCommentInCore(commentId: number, userId: number): Promise<PostComment[] | null> {
+  return callJsonCore<PostComment[]>((c, cb) => c.ngomaCommentDelete(commentId, userId, cb))
+}
+
+export function toggleCommentLikeInCore(commentId: number, userId: number): Promise<PostComment[] | null> {
+  return callJsonCore<PostComment[]>((c, cb) => c.ngomaCommentToggleLike(commentId, userId, cb))
 }

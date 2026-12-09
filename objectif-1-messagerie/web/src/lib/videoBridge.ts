@@ -1,24 +1,30 @@
 import { ME, VideoBridgeMock } from './mock'
 import {
+  addCommentInCore,
+  deleteCommentInCore,
+  editCommentInCore,
   editPostInCore,
   isTModelerReady,
+  listCommentsFromCore,
   listPostsFromCore,
   onTModelerReady,
   publishPostInCore,
   removePostInCore,
+  toggleCommentLikeInCore,
   togglePostLikeInCore,
 } from './tm'
 import type { Post, PostComment, VideoBridge } from './types'
 
 /**
- * Pont VideoBridge connecté au core Kotlin/Wasm (TModeler) pour Post et PostLike.
- * Tant que le module Commentaires (Ange) reste en mock, les opérations de commentaires
- * délèguent au mock local ; si le core Wasm n'est pas chargé, tout retombe sur le mock.
+ * Pont VideoBridge connecté au core Kotlin/Wasm (TModeler) pour Post, PostLike, Comment et CommentLike.
+ * Si le core Wasm n'est pas chargé, tout retombe automatiquement sur VideoBridgeMock.
  */
 export class VideoBridgeTModeler implements VideoBridge {
   private listeners = new Set<() => void>()
   private fallback = new VideoBridgeMock()
   private postsCache: Post[] = []
+  private commentsCache = new Map<number, PostComment[]>()
+  private loadedCommentPosts = new Set<number>()
   private coreActive = false
   private getUserId: () => number
   private getUserName: () => string
@@ -44,6 +50,16 @@ export class VideoBridgeTModeler implements VideoBridge {
     const list = await listPostsFromCore()
     if (list !== null) {
       this.postsCache = list
+      list.forEach((p) => void this.refreshComments(p.id))
+      this.emit()
+    }
+  }
+
+  private async refreshComments(postId: number) {
+    const list = await listCommentsFromCore(postId)
+    if (list !== null) {
+      this.commentsCache.set(postId, list)
+      this.loadedCommentPosts.add(postId)
       this.emit()
     }
   }
@@ -52,6 +68,20 @@ export class VideoBridgeTModeler implements VideoBridge {
     if (list === null) return
     this.postsCache = list
     this.emit()
+  }
+
+  private applyComments(postId: number, list: PostComment[] | null) {
+    if (list === null) return
+    this.commentsCache.set(postId, list)
+    this.loadedCommentPosts.add(postId)
+    this.emit()
+  }
+
+  private findPostIdForComment(commentId: number): number | null {
+    for (const [postId, list] of this.commentsCache.entries()) {
+      if (list.some((c) => c.id === commentId)) return postId
+    }
+    return null
   }
 
   subscribe(listener: () => void) {
@@ -104,6 +134,8 @@ export class VideoBridgeTModeler implements VideoBridge {
       this.fallback.removePost(postId)
       return
     }
+    this.commentsCache.delete(postId)
+    this.loadedCommentPosts.delete(postId)
     void removePostInCore(postId, this.getUserId()).then((list) => this.applyPosts(list))
   }
 
@@ -116,22 +148,56 @@ export class VideoBridgeTModeler implements VideoBridge {
   }
 
   comments(postId: number): PostComment[] {
-    return this.fallback.comments(postId)
+    if (!this.coreActive && !isTModelerReady()) {
+      return this.fallback.comments(postId)
+    }
+    if (!this.loadedCommentPosts.has(postId)) {
+      this.loadedCommentPosts.add(postId)
+      void this.refreshComments(postId)
+    }
+    return this.commentsCache.get(postId) ?? []
   }
 
   addComment(postId: number, text: string, parentId?: number): void {
-    this.fallback.addComment(postId, text, parentId)
+    if (!this.coreActive && !isTModelerReady()) {
+      this.fallback.addComment(postId, text, parentId)
+      return
+    }
+    void addCommentInCore(postId, this.getUserId(), text, parentId ?? 0).then((list) =>
+      this.applyComments(postId, list),
+    )
   }
 
   editComment(commentId: number, text: string): void {
-    this.fallback.editComment(commentId, text)
+    if (!this.coreActive && !isTModelerReady()) {
+      this.fallback.editComment(commentId, text)
+      return
+    }
+    const postId = this.findPostIdForComment(commentId)
+    void editCommentInCore(commentId, this.getUserId(), text).then((list) => {
+      if (postId !== null) this.applyComments(postId, list)
+    })
   }
 
   removeComment(commentId: number): void {
-    this.fallback.removeComment(commentId)
+    if (!this.coreActive && !isTModelerReady()) {
+      this.fallback.removeComment(commentId)
+      return
+    }
+    const postId = this.findPostIdForComment(commentId)
+    void deleteCommentInCore(commentId, this.getUserId()).then((list) => {
+      if (postId !== null) this.applyComments(postId, list)
+    })
   }
 
   toggleCommentLike(commentId: number): void {
-    this.fallback.toggleCommentLike(commentId)
+    if (!this.coreActive && !isTModelerReady()) {
+      this.fallback.toggleCommentLike(commentId)
+      return
+    }
+    const postId = this.findPostIdForComment(commentId)
+    void toggleCommentLikeInCore(commentId, this.getUserId()).then((list) => {
+      if (postId !== null) this.applyComments(postId, list)
+    })
   }
 }

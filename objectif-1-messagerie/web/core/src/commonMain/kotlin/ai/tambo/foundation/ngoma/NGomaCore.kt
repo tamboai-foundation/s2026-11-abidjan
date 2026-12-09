@@ -135,3 +135,37 @@ fun ngomaRemovePost(postId: Double, authorId: Double, cb: (String) -> Unit) =
 @JsName("ngomaTogglePostLike")
 fun ngomaTogglePostLike(postId: Double, userId: Double, userName: String, cb: (String) -> Unit) =
     PostController.toggleLike(postId, userId, userName, cb)
+
+// =============================================================
+// COMMENT EXPORTS
+// =============================================================
+
+@JsExport
+@JsName("ngomaCommentList")
+fun ngomaCommentList(postId: Double, cb: (String) -> Unit) =
+    CommentCore.list(postId, cb)
+
+@JsExport
+@JsName("ngomaCommentAdd")
+fun ngomaCommentAdd(postId: Double, authorId: Double, text: String, parentId: Double, cb: (String) -> Unit) =
+    CommentCore.add(postId, authorId, text, parentId, cb)
+
+@JsExport
+@JsName("ngomaCommentEdit")
+fun ngomaCommentEdit(commentId: Double, userId: Double, text: String, cb: (String) -> Unit) =
+    CommentCore.edit(commentId, userId, text, cb)
+
+@JsExport
+@JsName("ngomaCommentDelete")
+fun ngomaCommentDelete(commentId: Double, userId: Double, cb: (String) -> Unit) =
+    CommentCore.delete(commentId, userId, cb)
+
+@JsExport
+@JsName("ngomaCommentToggleLike")
+fun ngomaCommentToggleLike(commentId: Double, userId: Double, cb: (String) -> Unit) =
+    CommentCore.toggleLike(commentId, userId, cb)
+
+@JsExport
+@JsName("ngomaCommentDeleteByPost")
+fun ngomaCommentDeleteByPost(postId: Double, cb: (String) -> Unit) =
+    CommentCore.deleteByPost(postId, cb)
