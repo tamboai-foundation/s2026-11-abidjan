@@ -20,8 +20,15 @@ export class VideoBridgeTModeler implements VideoBridge {
   private fallback = new VideoBridgeMock()
   private postsCache: Post[] = []
   private coreActive = false
+  private getUserId: () => number
+  private getUserName: () => string
 
-  constructor() {
+  constructor(
+    getUserId: () => number = () => ME,
+    getUserName: () => string = () => 'Moi',
+  ) {
+    this.getUserId = getUserId
+    this.getUserName = getUserName
     this.fallback.subscribe(() => this.emit())
     onTModelerReady(() => {
       this.coreActive = true
@@ -69,16 +76,18 @@ export class VideoBridgeTModeler implements VideoBridge {
     }
     const mediaUrl = input.file ? URL.createObjectURL(input.file) : ''
     const mediaType = input.file ? (input.file.type.startsWith('image/') ? 'image' : 'video') : ''
+    const userId = this.getUserId()
+    const userName = this.getUserName()
     const optimistic: Post = {
       id: Date.now(),
-      authorId: ME,
+      authorId: userId,
       caption: input.caption.trim(),
       mediaUrl,
       mediaType: mediaType || undefined,
       time: Date.now(),
       likes: [],
     }
-    void publishPostInCore(ME, 'Moi', input.caption, mediaUrl, mediaType).then((list) => this.applyPosts(list))
+    void publishPostInCore(userId, userName, input.caption, mediaUrl, mediaType).then((list) => this.applyPosts(list))
     return optimistic
   }
 
@@ -87,7 +96,7 @@ export class VideoBridgeTModeler implements VideoBridge {
       this.fallback.editPost(postId, caption)
       return
     }
-    void editPostInCore(postId, ME, caption).then((list) => this.applyPosts(list))
+    void editPostInCore(postId, this.getUserId(), caption).then((list) => this.applyPosts(list))
   }
 
   removePost(postId: number): void {
@@ -95,7 +104,7 @@ export class VideoBridgeTModeler implements VideoBridge {
       this.fallback.removePost(postId)
       return
     }
-    void removePostInCore(postId, ME).then((list) => this.applyPosts(list))
+    void removePostInCore(postId, this.getUserId()).then((list) => this.applyPosts(list))
   }
 
   toggleLike(postId: number): void {
@@ -103,7 +112,7 @@ export class VideoBridgeTModeler implements VideoBridge {
       this.fallback.toggleLike(postId)
       return
     }
-    void togglePostLikeInCore(postId, ME, 'Moi').then((list) => this.applyPosts(list))
+    void togglePostLikeInCore(postId, this.getUserId(), this.getUserName()).then((list) => this.applyPosts(list))
   }
 
   comments(postId: number): PostComment[] {

@@ -2,6 +2,7 @@
 
 package ai.tambo.foundation.ngoma
 
+import ai.tambo.foundation.ngoma.account.AccountCore
 import ai.tambo.foundation.ngoma.generated.registerAllTModels
 import ai.tambo.foundation.ngoma.models.Note
 import ai.tambo.tmodeler.ms.ext.all
@@ -18,7 +19,7 @@ import kotlin.js.JsName
  */
 object NGomaCore {
     // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
-    const val DB_VERSION = 1
+    const val DB_VERSION = 2
 
     private var ready = false
 
@@ -65,6 +66,45 @@ fun ngomaCreateNote(title: String, content: String): Double = NGomaCore.createNo
 @JsExport
 @JsName("ngomaNoteCount")
 fun ngomaNoteCount(cb: (Double) -> Unit) = NGomaCore.noteCount(cb)
+
+// =============================================================
+// ACCOUNT EXPORTS
+// =============================================================
+
+@JsExport
+@JsName("ngomaRestoreSession")
+fun ngomaRestoreSession(callback: (String) -> Unit) = AccountCore.restoreSession(callback)
+
+@JsExport
+@JsName("ngomaRegister")
+fun ngomaRegister(name: String, identifier: String, password: String, callback: (String) -> Unit) =
+    AccountCore.register(name, identifier, callback)
+
+@JsExport
+@JsName("ngomaLogin")
+fun ngomaLogin(identifier: String, password: String, callback: (String) -> Unit) =
+    AccountCore.login(identifier, callback)
+
+@JsExport
+@JsName("ngomaGetUsers")
+fun ngomaGetUsers(query: String, callback: (String) -> Unit) = AccountCore.getUsers(query, callback)
+
+@JsExport
+@JsName("ngomaGetUser")
+fun ngomaGetUser(id: Double, callback: (String) -> Unit) = AccountCore.getUser(id, callback)
+
+@JsExport
+@JsName("ngomaUpdateUser")
+fun ngomaUpdateUser(id: Double, name: String, bio: String, callback: (String) -> Unit) =
+    AccountCore.updateUser(id, name, bio, callback)
+
+@JsExport
+@JsName("ngomaDeleteUser")
+fun ngomaDeleteUser(id: Double, callback: (String) -> Unit) = AccountCore.deleteUser(id, callback)
+
+@JsExport
+@JsName("ngomaLogout")
+fun ngomaLogout(callback: (String) -> Unit) = AccountCore.logout(callback)
 
 @JsExport
 @JsName("ngomaListPosts")
