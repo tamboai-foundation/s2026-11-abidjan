@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { accountBridge, type User } from './lib/bridge'
+import { accountBridge, messagingBridge, postBridge, type User } from './lib/bridge'
 import { startTModeler } from './lib/tm'
 import Splash from './components/Splash'
 import Auth from './components/Auth'
@@ -41,6 +41,12 @@ export default function App() {
       user={user}
       onLogout={async () => {
         await accountBridge.logout()
+
+        await Promise.all([
+          messagingBridge.setCurrentUser(null),
+          postBridge.setCurrentUser(null),
+        ])
+
         setUser(null)
         setPhase('auth')
       }}
