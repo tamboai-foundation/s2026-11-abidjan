@@ -2,6 +2,7 @@
 import { VideoBridgeMock } from './mock'
 import { AccountBridgeTModeler } from './accountBridge'
 import { MessagingBridgeTModeler } from './messagingBridge'
+import { postBridge } from './postBridge'
 
 import type {
   AccountBridge,
@@ -30,6 +31,8 @@ export const videoBridge: VideoBridge =
   new VideoBridgeMock()
 
 // Export des types partagés.
+export { postBridge }
+
 export * from './types'
 
 // Export de l'identifiant utilisateur de démonstration

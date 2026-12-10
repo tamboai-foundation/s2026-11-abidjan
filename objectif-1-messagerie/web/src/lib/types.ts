@@ -164,6 +164,12 @@ export type PostComment = {
 export interface VideoBridge {
   subscribe(listener: () => void): () => void
 
+  /**
+   * Définit l'utilisateur connecté.
+   * Optionnel pour conserver la compatibilité avec les anciens mocks.
+   */
+  setCurrentUser?(userId: number | null): void
+
   /** Fil d'actualité : publications de tous les utilisateurs. */
   posts(): Post[]
 
@@ -172,6 +178,8 @@ export interface VideoBridge {
 
   publish(input: {
     caption: string
+    mediaUrl?: string
+    mediaType?: 'image' | 'video'
     file?: File
   }): Post
 
@@ -192,4 +200,48 @@ export interface VideoBridge {
   editComment(commentId: number, text: string): void
   removeComment(commentId: number): void
   toggleCommentLike(commentId: number): void
+}
+
+/** Interface UI <-> TModeler : publications et commentaires persistants. */
+export interface PostBridge {
+  subscribe(listener: () => void): () => void
+
+  /** D?finit l'utilisateur actuellement connect? et charge ses publications. */
+  setCurrentUser(userId: number | null): Promise<void>
+
+  /** Recharge les publications depuis TModeler. */
+  refresh(): Promise<void>
+
+  /** Publications de tous les utilisateurs, depuis le cache. */
+  posts(): Post[]
+
+  /** Publications d'un utilisateur, depuis le cache. */
+  userPosts(userId: number): Post[]
+
+  /** Publie une publication avec une URL distante facultative. */
+  publish(input: {
+    caption: string
+    mediaUrl?: string
+    mediaType?: 'image' | 'video'
+  }): Promise<void>
+
+  editPost(postId: number, caption: string): Promise<void>
+  removePost(postId: number): Promise<void>
+  toggleLike(postId: number): Promise<void>
+
+  /** Commentaires en cache pour une publication. */
+  comments(postId: number): PostComment[]
+
+  /** Recharge les commentaires d'une publication depuis TModeler. */
+  refreshComments(postId: number): Promise<void>
+
+  addComment(
+    postId: number,
+    text: string,
+    parentId?: number
+  ): Promise<void>
+
+  editComment(commentId: number, text: string): Promise<void>
+  removeComment(commentId: number): Promise<void>
+  toggleCommentLike(commentId: number): Promise<void>
 }

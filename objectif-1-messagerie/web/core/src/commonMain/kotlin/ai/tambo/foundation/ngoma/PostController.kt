@@ -36,7 +36,7 @@ object PostController {
 
     private val json = Json { encodeDefaults = true }
 
-    fun listPosts(cb: (String) -> Unit) {
+            fun listPosts(cb: (String) -> Unit) {
         TGate.data {
             val payload = try {
                 encodePosts()

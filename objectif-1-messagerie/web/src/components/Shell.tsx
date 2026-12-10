@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   accountBridge,
   messagingBridge,
+  postBridge,
   type User,
 } from '../lib/bridge'
 
@@ -47,20 +48,37 @@ export default function Shell({
    * Réinitialise les données locales de messagerie à la déconnexion.
    */
   useEffect(() => {
-    void messagingBridge.setCurrentUser(user.id).catch((error) => {
-      console.error(
-        'Messaging initialization failed:',
-        error
-      )
-    })
+    let cancelled = false
+
+    const initializeBridges = async () => {
+      try {
+        await messagingBridge.setCurrentUser(user.id)
+
+        if (cancelled) return
+      } catch (error) {
+        if (!cancelled) {
+          console.error('Messaging bridge initialization failed:', error)
+        }
+        return
+      }
+
+      if (cancelled) return
+
+      try {
+        await postBridge.setCurrentUser(user.id)
+
+        if (cancelled) return
+      } catch (error) {
+        if (!cancelled) {
+          console.error('Posts bridge initialization failed:', error)
+        }
+      }
+    }
+
+    void initializeBridges()
 
     return () => {
-      void messagingBridge.setCurrentUser(null).catch((error) => {
-        console.error(
-          'Messaging cleanup failed:',
-          error
-        )
-      })
+      cancelled = true
     }
   }, [user.id])
 
@@ -121,7 +139,7 @@ export default function Shell({
         )}
 
         {/* Fil vidéo */}
-        {tab === 'videos' && <VideoFeed />}
+        {tab === 'videos' && <VideoFeed userId={user.id} />}
 
         {/* Liste des utilisateurs */}
         {tab === 'people' && (
