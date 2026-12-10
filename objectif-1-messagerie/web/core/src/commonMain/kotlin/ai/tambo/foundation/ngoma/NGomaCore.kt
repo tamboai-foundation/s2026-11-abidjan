@@ -1973,3 +1973,115 @@ fun ngomaDeleteMessage(
     )
 }
 
+
+
+// =============================================================
+// POSTS AND COMMENTS - JAVASCRIPT EXPORTS
+// =============================================================
+
+@JsExport
+@JsName("ngomaGetPosts")
+fun ngomaGetPosts(callback: (String) -> Unit) {
+    PostController.listPosts(callback)
+}
+
+@JsExport
+@JsName("ngomaPublishPost")
+fun ngomaPublishPost(
+    authorId: Double,
+    caption: String,
+    mediaUrl: String,
+    mediaType: String,
+    callback: (String) -> Unit
+) {
+    PostController.publishPost(
+        authorId,
+        caption,
+        mediaUrl,
+        mediaType,
+        callback
+    )
+}
+
+@JsExport
+@JsName("ngomaEditPost")
+fun ngomaEditPost(
+    postId: Double,
+    authorId: Double,
+    caption: String,
+    callback: (String) -> Unit
+) {
+    PostController.editPost(postId, authorId, caption, callback)
+}
+
+@JsExport
+@JsName("ngomaDeletePost")
+fun ngomaDeletePost(
+    postId: Double,
+    authorId: Double,
+    callback: (String) -> Unit
+) {
+    PostController.removePost(postId, authorId, callback)
+}
+
+@JsExport
+@JsName("ngomaTogglePostLike")
+fun ngomaTogglePostLike(
+    postId: Double,
+    userId: Double,
+    callback: (String) -> Unit
+) {
+    PostController.toggleLike(postId, userId, callback)
+}
+
+@JsExport
+@JsName("ngomaGetComments")
+fun ngomaGetComments(
+    postId: Double,
+    callback: (String) -> Unit
+) {
+    CommentCore.list(postId, callback)
+}
+
+@JsExport
+@JsName("ngomaAddComment")
+fun ngomaAddComment(
+    postId: Double,
+    authorId: Double,
+    text: String,
+    parentId: Double,
+    callback: (String) -> Unit
+) {
+    CommentCore.add(postId, authorId, text, parentId, callback)
+}
+
+@JsExport
+@JsName("ngomaEditComment")
+fun ngomaEditComment(
+    commentId: Double,
+    userId: Double,
+    text: String,
+    callback: (String) -> Unit
+) {
+    CommentCore.edit(commentId, userId, text, callback)
+}
+
+@JsExport
+@JsName("ngomaDeleteComment")
+fun ngomaDeleteComment(
+    commentId: Double,
+    userId: Double,
+    callback: (String) -> Unit
+) {
+    CommentCore.delete(commentId, userId, callback)
+}
+
+@JsExport
+@JsName("ngomaToggleCommentLike")
+fun ngomaToggleCommentLike(
+    commentId: Double,
+    userId: Double,
+    callback: (String) -> Unit
+) {
+    CommentCore.toggleLike(commentId, userId, callback)
+}

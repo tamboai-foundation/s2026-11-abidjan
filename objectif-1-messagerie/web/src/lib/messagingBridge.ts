@@ -1,3 +1,4 @@
+import { DB_NAME } from './config'
 
 import type {
   Conversation,
@@ -238,7 +239,7 @@ export class MessagingBridgeTModeler implements MessagingBridge {
       }
     }
 
-    if (!core.ngomaInit!('ngoma')) {
+    if (!core.ngomaInit!(DB_NAME)) {
       throw new Error('TMODELER_INITIALIZATION_FAILED')
     }
 

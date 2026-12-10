@@ -1,3 +1,4 @@
+﻿import { DB_NAME } from './config'
 import type { AccountBridge, User } from './types'
 
 type NgomaCore = {
@@ -63,7 +64,7 @@ export class AccountBridgeTModeler implements AccountBridge {
 
     const core = module.default ?? module
 
-    if (!core.ngomaInit('ngoma')) {
+    if (!core.ngomaInit(DB_NAME)) {
       throw new Error('TMODELER_INITIALIZATION_FAILED')
     }
 
