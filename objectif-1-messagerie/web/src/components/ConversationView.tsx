@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ME, type Conversation, type Message, type MessagingBridge } from '../lib/bridge'
+import type { Conversation, Message, MessagingBridge } from '../lib/bridge'
 import { Avatar, hour, useBridge } from './Home'
 
 const EMOJIS = ['👍', '❤️', '😂', '😮']
 
-export default function ConversationView({ conv, bridge }: { conv: Conversation; bridge: MessagingBridge }) {
+export default function ConversationView({ conv, bridge, currentUserId }: { conv: Conversation; bridge: MessagingBridge; currentUserId: number }) {
   const messages = useBridge(bridge, () => bridge.messages(conv.id))
   const [input, setInput] = useState('')
   const [replyTo, setReplyTo] = useState<Message | null>(null)
@@ -54,7 +54,7 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
 
       <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-1.5">
         {messages.map((m) => {
-          const mine = m.authorId === ME
+          const mine = m.authorId === currentUserId
           const quoted = m.replyToId ? messages.find((x) => x.id === m.replyToId) : undefined
           return (
             <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
@@ -69,12 +69,21 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
                     <span className="italic opacity-60 text-sm">Message supprimé</span>
                   ) : (
                     <>
-                      {m.attachment && <p className="text-sm font-semibold">📎 {m.attachment}</p>}
+                      {m.attachment && <p className="text-sm font-semibold">📎 {m.attachment.name}</p>}
                       {m.text && <p className="whitespace-pre-wrap break-words">{m.text}</p>}
                     </>
                   )}
                   <p className="text-[11px] opacity-65 text-right">{hour(m.time)}{m.edited ? ' · modifié' : ''}</p>
                 </button>
+                {!m.deleted && m.attachment?.url && (
+                  <a
+                    href={m.attachment.url}
+                    download={m.attachment.name}
+                    className="text-xs text-secondary underline mt-1"
+                  >
+                    Télécharger la pièce jointe
+                  </a>
+                )}
                 {Object.keys(m.reactions).length > 0 && (
                   <span className="mt-0.5 bg-muted rounded-full px-2 py-0.5 text-xs">
                     {Object.entries(m.reactions).map(([e, n]) => `${e} ${n}`).join('  ')}
@@ -116,7 +125,7 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0]
-            if (f) bridge.send(conv.id, '', { attachment: f.name })
+            if (f) bridge.send(conv.id, '', { attachment: f })
             e.target.value = ''
           }}
         />
