@@ -26,7 +26,7 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
   )
 }
 
-export default function Home({ user, bridge, onLogout, openChatWith, onChatOpened }: { user: User; bridge: MessagingBridge; onLogout: () => void; openChatWith?: string | null; onChatOpened?: () => void }) {
+export default function Home({ user, bridge, onLogout, openChatWith, onChatOpened }: { user: User; bridge: MessagingBridge; onLogout: () => void; openChatWith?: User | null; onChatOpened?: () => void }) {
   const convs = useBridge(bridge, () => bridge.conversations())
   const [selected, setSelected] = useState<number | null>(null)
   const [query, setQuery] = useState('')
@@ -48,14 +48,31 @@ export default function Home({ user, bridge, onLogout, openChatWith, onChatOpene
   // « Écrire un message » depuis l'écran Personnes : ouvre la conversation de cette personne (la crée si besoin).
   useEffect(() => {
     if (!openChatWith) return
-    const existing = bridge.conversations().find((c) => c.title === openChatWith)
-    setSelected(existing ? existing.id : bridge.createConversation(openChatWith))
-    onChatOpened?.()
+    let active = true
+    void bridge.createConversation(openChatWith.name, openChatWith.id)
+      .then((conversationId) => {
+        if (!active) return
+        setSelected(conversationId)
+        onChatOpened?.()
+      })
+      .catch((error) => {
+        if (!active) return
+        console.error('Could not open the conversation:', error)
+        onChatOpened?.()
+      })
+
+    return () => {
+      active = false
+    }
   }, [openChatWith, bridge, onChatOpened])
 
   function newConversation() {
     const title = window.prompt('Nom de la conversation')?.trim()
-    if (title) setSelected(bridge.createConversation(title))
+    if (title) {
+      void bridge.createConversation(title)
+        .then(setSelected)
+        .catch((error) => console.error('Could not create the conversation:', error))
+    }
   }
 
   return (
@@ -95,7 +112,7 @@ export default function Home({ user, bridge, onLogout, openChatWith, onChatOpene
       </aside>
       <main className="flex-1 min-w-0">
         {current ? (
-          <ConversationView key={current.id} conv={current} bridge={bridge} />
+          <ConversationView key={current.id} conv={current} bridge={bridge} currentUserId={user.id} />
         ) : (
           <div className="h-full flex flex-col items-center justify-center text-secondary">
             <p className="text-3xl font-extrabold text-brand">NGoma</p>

@@ -1,10 +1,15 @@
-import { AccountBridgeMock, MessagingBridgeMock, VideoBridgeMock } from './mock'
+import { AccountBridgeTModeler } from './accountBridge'
 import type { AccountBridge, MessagingBridge, VideoBridge } from './types'
+import { MessagingBridgeTModeler } from './messagingBridge'
+import { VideoBridgeTModeler } from './videoBridge'
 
-// Point de bascule mock -> TModeler : remplacer ces trois instances par des implémentations qui appellent le core Kotlin/Wasm.
-export const accountBridge: AccountBridge = new AccountBridgeMock()
-export const messagingBridge: MessagingBridge = new MessagingBridgeMock()
-export const videoBridge: VideoBridge = new VideoBridgeMock()
+const accountCoreBridge = new AccountBridgeTModeler()
+
+export const getCurrentUserId = (): number | null => accountCoreBridge.getCurrentUserId()
+
+// Les trois modules utilisent les contrôleurs TModeler exposés par le core Kotlin/Wasm.
+export const accountBridge: AccountBridge = accountCoreBridge
+export const messagingBridge: MessagingBridge = new MessagingBridgeTModeler(accountCoreBridge)
+export const videoBridge: VideoBridge = new VideoBridgeTModeler(getCurrentUserId)
 
 export * from './types'
-export { ME } from './mock'

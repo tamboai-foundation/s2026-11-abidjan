@@ -1,12 +1,17 @@
 import { useState } from 'react'
-import { accountBridge, videoBridge, ME } from '../lib/bridge'
+import { accountBridge, videoBridge } from '../lib/bridge'
 import { Avatar, useBridge } from './Home'
 import { PostMiniature } from './VideoFeed'
 
 /** Mon profil (M1 SI, module 1) : modifier mon nom et ma description, voir mes vidéos, me déconnecter, supprimer mon compte. */
 export default function Profile({ onLogout, onDeleted }: { onLogout: () => void; onDeleted: () => void }) {
-  const me = useBridge(accountBridge, () => accountBridge.user(ME))
-  const posts = useBridge(videoBridge, () => videoBridge.userPosts(ME))
+  const currentUserId = accountBridge.getCurrentUserId()
+  const me = useBridge(accountBridge, () =>
+    currentUserId === null ? undefined : accountBridge.user(currentUserId),
+  )
+  const posts = useBridge(videoBridge, () =>
+    currentUserId === null ? [] : videoBridge.userPosts(currentUserId),
+  )
   const [name, setName] = useState(me?.name ?? '')
   const [bio, setBio] = useState(me?.bio ?? '')
   const [saved, setSaved] = useState(false)

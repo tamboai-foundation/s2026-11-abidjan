@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { messagingBridge, type User } from '../lib/bridge'
 import Home from './Home'
 import VideoFeed from './VideoFeed'
@@ -18,10 +18,11 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 export default function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>('messages')
   // Demande d'ouverture d'une conversation avec une personne (bouton « Écrire » de l'écran Personnes)
-  const [openChatWith, setOpenChatWith] = useState<string | null>(null)
+  const [openChatWith, setOpenChatWith] = useState<User | null>(null)
+  const handleChatOpened = useCallback(() => setOpenChatWith(null), [])
 
-  function writeTo(name: string) {
-    setOpenChatWith(name)
+  function writeTo(person: User) {
+    setOpenChatWith(person)
     setTab('messages')
   }
 
@@ -42,7 +43,7 @@ export default function Shell({ user, onLogout }: { user: User; onLogout: () => 
       </nav>
       <div className="flex-1 min-h-0 min-w-0">
         {tab === 'messages' && (
-          <Home user={user} bridge={messagingBridge} onLogout={onLogout} openChatWith={openChatWith} onChatOpened={() => setOpenChatWith(null)} />
+          <Home user={user} bridge={messagingBridge} onLogout={onLogout} openChatWith={openChatWith} onChatOpened={handleChatOpened} />
         )}
         {tab === 'videos' && <VideoFeed />}
         {tab === 'people' && <People onWrite={writeTo} />}

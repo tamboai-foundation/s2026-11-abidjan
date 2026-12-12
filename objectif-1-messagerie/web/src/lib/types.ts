@@ -1,3 +1,5 @@
+import type { FileAttachment } from './files'
+
 export type User = { id: number; name: string; bio?: string; joinedAt?: number }
 
 export type Message = {
@@ -9,7 +11,7 @@ export type Message = {
   replyToId?: number
   edited?: boolean
   deleted?: boolean
-  attachment?: string
+  attachment?: FileAttachment
   reactions: Record<string, number>
 }
 
@@ -22,8 +24,9 @@ export type Conversation = {
   archived: boolean
 }
 
-/** Interface UI <-> TModeler : compte. Remplacer le mock par une implémentation TModeler. */
+/** UI contract for the TModeler-backed account bridge. */
 export interface AccountBridge {
+  getCurrentUserId(): number | null
   restoreSession(): Promise<User | null>
   login(identifier: string, password: string): Promise<User>
   register(name: string, identifier: string, password: string): Promise<User>
@@ -36,13 +39,13 @@ export interface AccountBridge {
   deleteAccount(): Promise<void>
 }
 
-/** Interface UI <-> TModeler : messagerie. Remplacer le mock par une implémentation TModeler. */
+/** UI contract for the TModeler-backed messaging bridge. */
 export interface MessagingBridge {
   subscribe(listener: () => void): () => void
   conversations(): Conversation[]
   messages(conversationId: number): Message[]
   lastMessage(conversationId: number): Message | undefined
-  send(conversationId: number, text: string, opts?: { replyToId?: number; attachment?: string }): void
+  send(conversationId: number, text: string, opts?: { replyToId?: number; attachment?: File }): void
   edit(messageId: number, text: string): void
   remove(messageId: number): void
   react(messageId: number, emoji: string): void
@@ -50,7 +53,7 @@ export interface MessagingBridge {
   setPinned(conversationId: number, value: boolean): void
   setMuted(conversationId: number, value: boolean): void
   setArchived(conversationId: number, value: boolean): void
-  createConversation(title: string): number
+  createConversation(title: string, participantId?: number): Promise<number>
 }
 
 /** Publication (M1 SI, module 3) : média facultatif (photo ou vidéo) et légende. `mediaUrl` vide : légende seule, affichée sur une carte colorée. */
@@ -80,13 +83,13 @@ export type PostComment = {
   likes: number[]
 }
 
-/** Interface UI <-> TModeler : publications vidéo, likes, commentaires et réponses. Remplacer le mock par une implémentation TModeler. */
+/** UI contract for TModeler-backed posts, likes, comments and replies. */
 export interface VideoBridge {
   subscribe(listener: () => void): () => void
   /** Fil d'actualité : publications de tous les utilisateurs, la plus récente en premier. */
   posts(): Post[]
   userPosts(userId: number): Post[]
-  publish(input: { caption: string; file?: File }): Post
+  publish(input: { caption: string; file?: File }): void
   editPost(postId: number, caption: string): void
   removePost(postId: number): void
   /** Aime ou n'aime plus (bascule) pour l'utilisateur connecté. */
