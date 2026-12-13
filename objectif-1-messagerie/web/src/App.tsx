@@ -15,10 +15,17 @@ export default function App() {
     let alive = true
     ;(async () => {
       await startTModeler()
-      const u = await accountBridge.restoreSession()
-      if (!alive) return
-      setUser(u)
-      setPhase(u ? 'home' : 'auth')
+      try {
+        const u = await accountBridge.restoreSession()
+        if (!alive) return
+        setUser(u)
+        setPhase(u ? 'home' : 'auth')
+      } catch (error) {
+        console.warn('Unable to restore application state.', error)
+        if (!alive) return
+        setUser(null)
+        setPhase('auth')
+      }
     })()
     return () => {
       alive = false

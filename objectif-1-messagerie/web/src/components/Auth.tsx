@@ -7,13 +7,32 @@ export default function Auth({ onDone }: { onDone: (u: User) => void }) {
   const [id, setId] = useState('')
   const [pwd, setPwd] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
-    const u = register ? await accountBridge.register(name, id, pwd) : await accountBridge.login(id, pwd)
-    setBusy(false)
-    onDone(u)
+    setError('')
+
+    try {
+      const u = register
+        ? await accountBridge.register(name, id, pwd)
+        : await accountBridge.login(id, pwd)
+      onDone(u)
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : ''
+      if (message === 'ACCOUNT_NOT_FOUND') {
+        setError('Compte introuvable. Vérifiez l’identifiant ou créez un compte.')
+      } else if (message === 'IDENTIFIER_ALREADY_EXISTS') {
+        setError('Cet identifiant est déjà utilisé.')
+      } else if (message === 'INVALID_ACCOUNT_DATA') {
+        setError('Veuillez renseigner tous les champs.')
+      } else {
+        setError('Impossible de continuer. Réessayez.')
+      }
+    } finally {
+      setBusy(false)
+    }
   }
 
   const input =
@@ -28,12 +47,13 @@ export default function Auth({ onDone }: { onDone: (u: User) => void }) {
         <input className={input} placeholder="Téléphone ou e-mail" value={id} onChange={(e) => setId(e.target.value)} />
         <input className={input} type="password" placeholder="Mot de passe" value={pwd} onChange={(e) => setPwd(e.target.value)} />
         <button disabled={busy} className="rounded-xl bg-brand hover:bg-brand-dark text-white font-semibold py-3 disabled:opacity-60">
-          {register ? "S'inscrire" : 'Se connecter'}
+          {busy ? 'Patientez...' : register ? "S'inscrire" : 'Se connecter'}
         </button>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <button type="button" className="text-sm text-brand font-medium" onClick={() => setRegister(!register)}>
           {register ? "J'ai déjà un compte" : 'Créer un compte'}
         </button>
-        <p className="text-xs text-secondary/70">Mode démo : tout identifiant est accepté.</p>
+        <p className="text-xs text-secondary/70">Mode démo : le mot de passe n’est pas vérifié.</p>
       </form>
     </div>
   )
