@@ -18,6 +18,9 @@ export class AccountBridgeMock implements AccountBridge {
   private emit() {
     this.listeners.forEach((l) => l())
   }
+  getCurrentUserId() {
+    return this.me?.id ?? null
+  }
   subscribe(listener: () => void) {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
@@ -112,10 +115,17 @@ export class MessagingBridgeMock implements MessagingBridge {
     return [...this.messages(conversationId)].reverse().find((m) => !m.deleted)
   }
 
-  send(conversationId: number, text: string, opts?: { replyToId?: number; attachment?: string }) {
+  send(conversationId: number, text: string, opts?: { replyToId?: number; attachment?: File }) {
     this.msgs.push({
       id: this.nextId++, conversationId, authorId: ME, text, time: Date.now(),
-      replyToId: opts?.replyToId, attachment: opts?.attachment, reactions: {},
+      replyToId: opts?.replyToId,
+      attachment: opts?.attachment ? {
+        name: opts.attachment.name,
+        url: URL.createObjectURL(opts.attachment),
+        type: opts.attachment.type,
+        size: opts.attachment.size,
+      } : undefined,
+      reactions: {},
     })
     this.emit()
     // Réponse simulée d'un interlocuteur
@@ -156,7 +166,7 @@ export class MessagingBridgeMock implements MessagingBridge {
   setArchived(id: number, value: boolean) {
     this.patchConv(id, (c) => ({ ...c, archived: value }))
   }
-  createConversation(title: string) {
+  async createConversation(title: string) {
     const id = Math.max(0, ...this.convs.map((c) => c.id)) + 1
     this.convs = [...this.convs, { id, title, unread: 0, pinned: false, muted: false, archived: false }]
     this.emit()
@@ -204,7 +214,7 @@ export class VideoBridgeMock implements VideoBridge {
   userPosts(userId: number) {
     return this.posts().filter((p) => p.authorId === userId)
   }
-  publish(input: { caption: string; file?: File }) {
+  publish(input: { caption: string; file?: File }): void {
     const post: Post = {
       id: this.nextId++, authorId: ME, caption: input.caption.trim(),
       mediaUrl: input.file ? URL.createObjectURL(input.file) : '',
@@ -213,7 +223,6 @@ export class VideoBridgeMock implements VideoBridge {
     }
     this.items.push(post)
     this.emit()
-    return post
   }
   private patchPost(id: number, f: (p: Post) => Post) {
     this.items = this.items.map((p) => (p.id === id ? f(p) : p))
