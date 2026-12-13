@@ -122,11 +122,21 @@ export class AccountBridgeTModeler implements AccountBridge {
   async restoreSession(): Promise<User | null> {
     const core = await this.getCore()
 
-    this.currentUser = await this.call<User | null>((callback) =>
-      core.ngomaRestoreSession(callback)
-    )
+    try {
+      this.currentUser = await this.call<User | null>((callback) =>
+        core.ngomaRestoreSession(callback)
+      )
+    } catch (error) {
+      console.warn('Session restore failed; continuing as signed out.', error)
+      this.currentUser = null
+    }
 
-    await this.refreshUsers()
+    try {
+      await this.refreshUsers()
+    } catch (error) {
+      console.warn('Unable to refresh users after session restore.', error)
+      this.cachedUsers = []
+    }
     return this.currentUser
   }
 
