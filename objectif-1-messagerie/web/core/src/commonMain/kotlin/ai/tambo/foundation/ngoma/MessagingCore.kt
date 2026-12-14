@@ -242,7 +242,9 @@ object MessagingCore {
                 val existing = if (directKey == null) {
                     null
                 } else {
-                    Conversation.tms.all().firstOrNull { it.directKey_ == directKey }
+                    Conversation.tms.all().firstOrNull { conversation ->
+                        runCatching { conversation.directKey_ }.getOrNull() == directKey
+                    }
                 }
                 val conversation = if (existing != null) {
                     existing
