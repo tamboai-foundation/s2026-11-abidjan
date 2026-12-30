@@ -1,7 +1,7 @@
 // Chargement du core Kotlin/Wasm (TModeler) et adaptateurs Promise pour les callbacks Kotlin.
 // Le core est construit par `npm run core:build` puis copié par `npm run sync:core` dans src/core.
 import { openDatabase } from './database'
-import type { Conversation, Message, Post, PostComment } from './types'
+import type { Conversation, ConversationMember, Message, Post, PostComment } from './types'
 
 type NGomaCore = {
   ngomaDbVersion(): number
@@ -39,6 +39,10 @@ type NGomaCore = {
     value: boolean,
     cb: (json: string) => void,
   ): void
+  ngomaMessagingListMembers(conversationId: number, cb: (json: string) => void): void
+  ngomaMessagingAddMember(conversationId: number, userId: number, cb: (json: string) => void): void
+  ngomaMessagingRemoveMember(conversationId: number, userId: number, cb: (json: string) => void): void
+  ngomaMessagingLeaveConversation(conversationId: number, cb: (json: string) => void): void
 }
 
 let core: NGomaCore | null = null
@@ -202,4 +206,20 @@ export function updateConversationPreferenceInCore(
   return callJsonCore<Conversation[]>((c, cb) =>
     c.ngomaMessagingUpdatePreference(conversationId, preference, value, cb),
   )
+}
+
+export function listMembersFromCore(conversationId: number): Promise<ConversationMember[] | null> {
+  return callJsonCore<ConversationMember[]>((c, cb) => c.ngomaMessagingListMembers(conversationId, cb))
+}
+
+export function addMemberInCore(conversationId: number, userId: number): Promise<ConversationMember[] | null> {
+  return callJsonCore<ConversationMember[]>((c, cb) => c.ngomaMessagingAddMember(conversationId, userId, cb))
+}
+
+export function removeMemberInCore(conversationId: number, userId: number): Promise<ConversationMember[] | null> {
+  return callJsonCore<ConversationMember[]>((c, cb) => c.ngomaMessagingRemoveMember(conversationId, userId, cb))
+}
+
+export function leaveConversationInCore(conversationId: number): Promise<Conversation[] | null> {
+  return callJsonCore<Conversation[]>((c, cb) => c.ngomaMessagingLeaveConversation(conversationId, cb))
 }

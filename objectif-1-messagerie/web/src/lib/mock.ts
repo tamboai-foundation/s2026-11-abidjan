@@ -1,4 +1,4 @@
-import type { AccountBridge, Conversation, Message, MessagingBridge, Post, PostComment, User, VideoBridge } from './types'
+import type { AccountBridge, Conversation, ConversationMember, Message, MessagingBridge, Post, PostComment, User, VideoBridge } from './types'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const SESSION_KEY = 'ngoma_mock_user'
@@ -75,10 +75,10 @@ export class MessagingBridgeMock implements MessagingBridge {
   private listeners = new Set<() => void>()
   private nextId = 100
   private convs: Conversation[] = [
-    { id: 1, title: 'Awa Traoré', unread: 2, pinned: true, muted: false, archived: false },
-    { id: 2, title: 'Équipe NGoma', unread: 0, pinned: false, muted: false, archived: false },
-    { id: 3, title: 'Kofi Mensah', unread: 1, pinned: false, muted: false, archived: false },
-    { id: 4, title: 'Fatou Diop', unread: 0, pinned: false, muted: true, archived: false },
+    { id: 1, title: 'Awa Traoré', unread: 2, pinned: true, muted: false, archived: false, group: false, admin: false },
+    { id: 2, title: 'Équipe NGoma', unread: 0, pinned: false, muted: false, archived: false, group: true, admin: true },
+    { id: 3, title: 'Kofi Mensah', unread: 1, pinned: false, muted: false, archived: false, group: false, admin: false },
+    { id: 4, title: 'Fatou Diop', unread: 0, pinned: false, muted: true, archived: false, group: false, admin: false },
   ]
   private msgs: Message[] = []
 
@@ -175,11 +175,35 @@ export class MessagingBridgeMock implements MessagingBridge {
   setArchived(id: number, value: boolean) {
     this.patchConv(id, (c) => ({ ...c, archived: value }))
   }
-  async createConversation(title: string) {
+  async createConversation(title: string, participantId?: number) {
     const id = Math.max(0, ...this.convs.map((c) => c.id)) + 1
-    this.convs = [...this.convs, { id, title, unread: 0, pinned: false, muted: false, archived: false }]
+    this.convs = [...this.convs, { id, title, unread: 0, pinned: false, muted: false, archived: false, group: participantId === undefined, admin: participantId === undefined }]
     this.emit()
     return id
+  }
+
+  private groupMembers = new Map<number, ConversationMember[]>()
+  async members(conversationId: number) {
+    return this.groupMembers.get(conversationId) ?? [{ userId: ME, name: 'Moi', admin: true, status: 'active' as const }]
+  }
+  private async setMember(conversationId: number, member: ConversationMember) {
+    const others = (await this.members(conversationId)).filter((m) => m.userId !== member.userId)
+    const next = [...others, member]
+    this.groupMembers.set(conversationId, next)
+    return next
+  }
+  addMember(conversationId: number, userId: number) {
+    const name = OTHERS.find((u) => u.id === userId)?.name ?? 'Utilisateur'
+    return this.setMember(conversationId, { userId, name, admin: false, status: 'active' })
+  }
+  async removeMember(conversationId: number, userId: number) {
+    const member = (await this.members(conversationId)).find((m) => m.userId === userId)
+    if (!member) throw new Error('NOT_A_MEMBER')
+    return this.setMember(conversationId, { ...member, status: 'removed', leftAt: Date.now() })
+  }
+  async leave(conversationId: number) {
+    this.convs = this.convs.filter((c) => c.id !== conversationId)
+    this.emit()
   }
 }
 

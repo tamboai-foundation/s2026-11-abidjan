@@ -3,6 +3,7 @@ package ai.tambo.foundation.ngoma
 import ai.tambo.foundation.ngoma.models.Conversation
 import ai.tambo.foundation.ngoma.models.ConversationMember
 import ai.tambo.foundation.ngoma.models.ConversationType
+import ai.tambo.foundation.ngoma.models.MemberRole
 import ai.tambo.foundation.ngoma.models.MembershipStatus
 import ai.tambo.foundation.ngoma.models.Message
 import ai.tambo.foundation.ngoma.models.MessageAttachment
@@ -49,7 +50,11 @@ object MessagingCore {
         }
 
     context(TmsScope)
-    private fun ensureMember(conversation: Conversation, user: User): ConversationMember {
+    private fun ensureMember(
+        conversation: Conversation,
+        user: User,
+        role: MemberRole = MemberRole.MEMBER,
+    ): ConversationMember {
         val existing = ConversationMember.tms.all().firstOrNull {
             it.conversation_._id_ == conversation._id_ &&
                 it.user_._id_ == user._id_ &&
@@ -62,9 +67,66 @@ object MessagingCore {
         member.conversation_ = conversation
         member.user_ = user
         member.joinedAt_ = Clock.System.now().toLocalDateTime(TimeZone.UTC)
+        member.role_ = role
         member.status_ = MembershipStatus.ACTIVE
         ConversationMember.tms.save(member)
         return member
+    }
+
+    context(TmsScope)
+    private fun activeMembers(conversationId: Long): List<ConversationMember> =
+        ConversationMember.tms.all().filter {
+            it.conversation_._id_ == conversationId && it.status_ == MembershipStatus.ACTIVE
+        }
+
+    /** Le groupe, s'il existe et si la personne connectée en est membre active. */
+    context(TmsScope)
+    private fun requireGroup(conversationId: Long, user: User): Pair<Conversation, ConversationMember> {
+        val member = activeMember(conversationId, user._id_) ?: throw OperationFailure("FORBIDDEN")
+        val conversation = Conversation.tms.get(conversationId)
+            ?: throw OperationFailure("CONVERSATION_NOT_FOUND")
+        if (conversation.type_ != ConversationType.GROUP) throw OperationFailure("NOT_A_GROUP")
+        return conversation to member
+    }
+
+    /** Termine un passage : l'état dit comment (LEFT ou REMOVED), leftAt dit quand. */
+    context(TmsScope)
+    private fun closeMembership(member: ConversationMember, status: MembershipStatus) {
+        member.status_ = status
+        member.leftAt_ = Clock.System.now().toLocalDateTime(TimeZone.UTC)
+        member.unreadCount_ = 0
+        ConversationMember.tms.save(member)
+    }
+
+    context(TmsScope)
+    private fun encodeMembers(conversationId: Long): String {
+        // Une seule ligne par personne : son dernier passage.
+        val latest = ConversationMember.tms.all()
+            .filter { it.conversation_._id_ == conversationId }
+            .groupBy { it.user_._id_ }
+            .map { (_, passages) -> passages.maxBy { it._id_ } }
+            .sortedBy { it._id_ }
+
+        return buildJsonArray {
+            latest.forEach { member ->
+                add(
+                    buildJsonObject {
+                        put("userId", JsonPrimitive(member.user_._id_.toDouble()))
+                        put("name", JsonPrimitive(member.user_.name_))
+                        put("admin", JsonPrimitive(member.role_ == MemberRole.ADMIN))
+                        put("status", JsonPrimitive(member.status_.name.lowercase()))
+                        if (member.status_ != MembershipStatus.ACTIVE) {
+                            put(
+                                "leftAt",
+                                JsonPrimitive(
+                                    member.leftAt_.toInstant(TimeZone.UTC).toEpochMilliseconds().toDouble(),
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+        }.toString()
     }
 
     context(TmsScope)
@@ -108,6 +170,8 @@ object MessagingCore {
                         put("pinned", JsonPrimitive(member.isPinned_))
                         put("muted", JsonPrimitive(member.isMuted_))
                         put("archived", JsonPrimitive(member.isArchived_))
+                        put("group", JsonPrimitive(conversation.type_ == ConversationType.GROUP))
+                        put("admin", JsonPrimitive(member.role_ == MemberRole.ADMIN))
                     },
                 )
             }
@@ -269,7 +333,12 @@ object MessagingCore {
                     created
                 }
 
-                ensureMember(conversation, user)
+                // La personne qui crée un groupe l'administre ; un tête-à-tête n'a pas d'administrateur.
+                ensureMember(
+                    conversation,
+                    user,
+                    if (participant == null) MemberRole.ADMIN else MemberRole.MEMBER,
+                )
                 if (participant != null) ensureMember(conversation, participant)
                 conversation._id_.toDouble().toString()
             } catch (failure: Throwable) {
@@ -364,6 +433,9 @@ object MessagingCore {
                 val id = localId(messageId) ?: throw OperationFailure("INVALID_MESSAGE_ID")
                 val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
                 val message = Message.tms.get(id) ?: throw OperationFailure("MESSAGE_NOT_FOUND")
+                if (activeMember(message.conversation_._id_, user._id_) == null) {
+                    throw OperationFailure("FORBIDDEN")
+                }
                 val cleanText = text.trim()
                 if (!message.deleted_ && message.author_._id_ == user._id_ && cleanText.isNotEmpty()) {
                     message.text_ = cleanText
@@ -384,6 +456,9 @@ object MessagingCore {
                 val id = localId(messageId) ?: throw OperationFailure("INVALID_MESSAGE_ID")
                 val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
                 val message = Message.tms.get(id) ?: throw OperationFailure("MESSAGE_NOT_FOUND")
+                if (activeMember(message.conversation_._id_, user._id_) == null) {
+                    throw OperationFailure("FORBIDDEN")
+                }
                 if (!message.deleted_ && message.author_._id_ == user._id_) {
                     val attachments = MessageAttachment.tms.all().filter {
                         it.message_._id_ == message._id_
@@ -439,6 +514,82 @@ object MessagingCore {
                 encodeMessages(message.conversation_._id_, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_REACTION_FAILED")
+            }
+            deliver(callback, payload)
+        }
+    }
+
+    fun listMembers(conversationId: Double, callback: (String) -> Unit) {
+        TGate.data {
+            val payload = try {
+                val id = localId(conversationId) ?: throw OperationFailure("INVALID_CONVERSATION_ID")
+                val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
+                requireGroup(id, user)
+                encodeMembers(id)
+            } catch (failure: Throwable) {
+                failurePayload(failure, "MEMBERS_LOAD_FAILED")
+            }
+            deliver(callback, payload)
+        }
+    }
+
+    /** Un administrateur ajoute quelqu'un. S'il était parti ou retiré, un nouveau passage commence. */
+    fun addMember(conversationId: Double, userId: Double, callback: (String) -> Unit) {
+        TGate.data {
+            val payload = try {
+                val id = localId(conversationId) ?: throw OperationFailure("INVALID_CONVERSATION_ID")
+                val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
+                val (conversation, me) = requireGroup(id, user)
+                if (me.role_ != MemberRole.ADMIN) throw OperationFailure("FORBIDDEN")
+                val newUserId = localId(userId) ?: throw OperationFailure("INVALID_USER_ID")
+                val newUser = User.tms.get(newUserId) ?: throw OperationFailure("USER_NOT_FOUND")
+                ensureMember(conversation, newUser)
+                encodeMembers(id)
+            } catch (failure: Throwable) {
+                failurePayload(failure, "MEMBER_ADD_FAILED")
+            }
+            deliver(callback, payload)
+        }
+    }
+
+    /** ACTIVE vers REMOVED : un administrateur retire quelqu'un d'autre que lui-même. */
+    fun removeMember(conversationId: Double, userId: Double, callback: (String) -> Unit) {
+        TGate.data {
+            val payload = try {
+                val id = localId(conversationId) ?: throw OperationFailure("INVALID_CONVERSATION_ID")
+                val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
+                val (_, me) = requireGroup(id, user)
+                if (me.role_ != MemberRole.ADMIN) throw OperationFailure("FORBIDDEN")
+                val targetId = localId(userId) ?: throw OperationFailure("INVALID_USER_ID")
+                if (targetId == user._id_) throw OperationFailure("USE_LEAVE_INSTEAD")
+                val target = activeMember(id, targetId) ?: throw OperationFailure("NOT_A_MEMBER")
+                closeMembership(target, MembershipStatus.REMOVED)
+                encodeMembers(id)
+            } catch (failure: Throwable) {
+                failurePayload(failure, "MEMBER_REMOVE_FAILED")
+            }
+            deliver(callback, payload)
+        }
+    }
+
+    /** ACTIVE vers LEFT. Si le dernier administrateur part, le membre le plus ancien prend le relais. */
+    fun leaveConversation(conversationId: Double, callback: (String) -> Unit) {
+        TGate.data {
+            val payload = try {
+                val id = localId(conversationId) ?: throw OperationFailure("INVALID_CONVERSATION_ID")
+                val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
+                val (_, me) = requireGroup(id, user)
+                closeMembership(me, MembershipStatus.LEFT)
+
+                val remaining = activeMembers(id)
+                if (remaining.isNotEmpty() && remaining.none { it.role_ == MemberRole.ADMIN }) {
+                    val next = remaining.minBy { it._id_ }
+                    next.role_ = MemberRole.ADMIN
+                    ConversationMember.tms.save(next)
+                }
+                encodeConversations(user)
+            } catch (failure: Throwable) {
+                failurePayload(failure, "CONVERSATION_LEAVE_FAILED")
             }
             deliver(callback, payload)
         }

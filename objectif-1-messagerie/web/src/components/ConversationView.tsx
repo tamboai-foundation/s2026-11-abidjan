@@ -3,6 +3,7 @@ import type { Conversation, Message, MessagingBridge } from '../lib/bridge'
 import type { FileAttachment } from '../lib/files'
 import { useMediaUrl } from '../lib/useMediaUrl'
 import { Avatar, hour, useBridge } from './Home'
+import MembersDialog from './MembersDialog'
 
 const EMOJIS = ['👍', '❤️', '😂', '😮']
 
@@ -13,6 +14,7 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
   const [editing, setEditing] = useState<Message | null>(null)
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const [headerMenu, setHeaderMenu] = useState(false)
+  const [showMembers, setShowMembers] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -31,10 +33,19 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
     setEditing(null)
   }
 
+  function leave() {
+    setHeaderMenu(false)
+    if (!window.confirm('Quitter ce groupe ? Vous ne verrez plus ses messages.')) return
+    bridge.leave(conv.id).catch(() => window.alert('Impossible de quitter le groupe. Réessayez.'))
+  }
+
   const banner = editing ? 'Modification du message' : replyTo ? `Réponse à : ${replyTo.text}` : null
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col relative">
+      {showMembers && (
+        <MembersDialog conv={conv} bridge={bridge} currentUserId={currentUserId} onClose={() => setShowMembers(false)} />
+      )}
       <header className="flex items-center gap-3 bg-white border-b border-hairline px-4 py-2.5 relative">
         <Avatar name={conv.title} size={40} />
         <h2 className="font-bold text-[17px] flex-1">{conv.title}</h2>
@@ -50,6 +61,12 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
             <MenuItem onClick={() => { bridge.setArchived(conv.id, !conv.archived); setHeaderMenu(false) }}>
               {conv.archived ? 'Désarchiver' : 'Archiver'}
             </MenuItem>
+            {conv.group && (
+              <>
+                <MenuItem onClick={() => { setShowMembers(true); setHeaderMenu(false) }}>Membres</MenuItem>
+                <MenuItem onClick={leave}>Quitter le groupe</MenuItem>
+              </>
+            )}
           </div>
         )}
       </header>

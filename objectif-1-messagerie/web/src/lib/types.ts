@@ -25,6 +25,20 @@ export type Conversation = {
   pinned: boolean
   muted: boolean
   archived: boolean
+  /** Groupe (vrai) ou tête-à-tête (faux). */
+  group: boolean
+  /** Vrai si la personne connectée administre le groupe. */
+  admin: boolean
+}
+
+/** Dernier passage d'une personne dans un groupe. */
+export type ConversationMember = {
+  userId: number
+  name: string
+  admin: boolean
+  status: 'active' | 'left' | 'removed'
+  /** Date de départ ; absente tant que la personne est membre. */
+  leftAt?: number
 }
 
 /** UI contract for the TModeler-backed account bridge. */
@@ -58,6 +72,11 @@ export interface MessagingBridge {
   setMuted(conversationId: number, value: boolean): void
   setArchived(conversationId: number, value: boolean): void
   createConversation(title: string, participantId?: number): Promise<number>
+  /** Membres d'un groupe, y compris ceux qui sont partis (`left`) ou ont été retirés (`removed`). */
+  members(conversationId: number): Promise<ConversationMember[]>
+  addMember(conversationId: number, userId: number): Promise<ConversationMember[]>
+  removeMember(conversationId: number, userId: number): Promise<ConversationMember[]>
+  leave(conversationId: number): Promise<void>
 }
 
 /** Publication (M1 SI, module 3) : média facultatif (photo ou vidéo) et légende. `mediaUrl` est une référence « media:… » (voir files.ts) ; vide : légende seule, affichée sur une carte colorée. */

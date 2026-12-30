@@ -1,17 +1,21 @@
 import {
+  addMemberInCore,
   createConversationInCore,
   deleteMessageInCore,
   editMessageInCore,
   isTModelerReady,
+  leaveConversationInCore,
   listConversationsFromCore,
+  listMembersFromCore,
   listMessagesFromCore,
   markConversationReadInCore,
   onTModelerReady,
   reactToMessageInCore,
+  removeMemberInCore,
   sendMessageInCore,
   updateConversationPreferenceInCore,
 } from './tm'
-import type { AccountBridge, Conversation, Message, MessagingBridge } from './types'
+import type { AccountBridge, Conversation, ConversationMember, Message, MessagingBridge } from './types'
 import { deleteMedia, saveMedia } from './files'
 
 type AccountSession = Pick<AccountBridge, 'getCurrentUserId' | 'subscribe'>
@@ -249,5 +253,31 @@ export class MessagingBridgeTModeler implements MessagingBridge {
     await this.refreshConversations()
     await this.refreshMessages(conversationId)
     return conversationId
+  }
+
+  async members(conversationId: number): Promise<ConversationMember[]> {
+    const members = await listMembersFromCore(conversationId)
+    if (members === null) throw new Error('MEMBERS_LOAD_FAILED')
+    return members
+  }
+
+  async addMember(conversationId: number, userId: number): Promise<ConversationMember[]> {
+    const members = await addMemberInCore(conversationId, userId)
+    if (members === null) throw new Error('MEMBER_ADD_FAILED')
+    return members
+  }
+
+  async removeMember(conversationId: number, userId: number): Promise<ConversationMember[]> {
+    const members = await removeMemberInCore(conversationId, userId)
+    if (members === null) throw new Error('MEMBER_REMOVE_FAILED')
+    return members
+  }
+
+  async leave(conversationId: number): Promise<void> {
+    const conversations = await leaveConversationInCore(conversationId)
+    if (conversations === null) throw new Error('CONVERSATION_LEAVE_FAILED')
+    this.messagesCache.delete(conversationId)
+    this.loadedConversationIds.delete(conversationId)
+    this.applyConversations(conversations)
   }
 }

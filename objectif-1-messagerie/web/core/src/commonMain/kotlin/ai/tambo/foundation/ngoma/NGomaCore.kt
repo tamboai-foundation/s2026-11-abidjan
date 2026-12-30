@@ -207,3 +207,23 @@ fun ngomaMessagingUpdatePreference(
     value: Boolean,
     callback: (String) -> Unit,
 ) = MessagingCore.updatePreference(conversationId, preference, value, callback)
+
+@JsExport
+@JsName("ngomaMessagingListMembers")
+fun ngomaMessagingListMembers(conversationId: Double, callback: (String) -> Unit) =
+    MessagingCore.listMembers(conversationId, callback)
+
+@JsExport
+@JsName("ngomaMessagingAddMember")
+fun ngomaMessagingAddMember(conversationId: Double, userId: Double, callback: (String) -> Unit) =
+    MessagingCore.addMember(conversationId, userId, callback)
+
+@JsExport
+@JsName("ngomaMessagingRemoveMember")
+fun ngomaMessagingRemoveMember(conversationId: Double, userId: Double, callback: (String) -> Unit) =
+    MessagingCore.removeMember(conversationId, userId, callback)
+
+@JsExport
+@JsName("ngomaMessagingLeaveConversation")
+fun ngomaMessagingLeaveConversation(conversationId: Double, callback: (String) -> Unit) =
+    MessagingCore.leaveConversation(conversationId, callback)
