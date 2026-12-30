@@ -50,15 +50,16 @@ fun ngomaInit(dbName: String): Boolean = try {
 @JsName("ngomaRestoreSession")
 fun ngomaRestoreSession(callback: (String) -> Unit) = AccountCore.restoreSession(callback)
 
+// password : l'empreinte calculée par accountBridge.ts, jamais le mot de passe saisi.
 @JsExport
 @JsName("ngomaRegister")
 fun ngomaRegister(name: String, identifier: String, password: String, callback: (String) -> Unit) =
-    AccountCore.register(name, identifier, callback)
+    AccountCore.register(name, identifier, password, callback)
 
 @JsExport
 @JsName("ngomaLogin")
 fun ngomaLogin(identifier: String, password: String, callback: (String) -> Unit) =
-    AccountCore.login(identifier, callback)
+    AccountCore.login(identifier, password, callback)
 
 @JsExport
 @JsName("ngomaGetUsers")

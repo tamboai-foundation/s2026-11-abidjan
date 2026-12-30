@@ -14,11 +14,16 @@ class User : TModel<User>() {
     // unique() : la base elle-même refuse deux comptes avec le même identifiant.
     var identifier = TextField().default("").unique()
 
+    // Empreinte du mot de passe, jamais le mot de passe lui-même.
+    // Ce champ ne part jamais vers React : userJson() ne le lit pas.
+    var passwordHash = TextField().default("")
+
     var bio = TextField().nullable()
     var joinedAt = TimeField().nullable()
 
     @TMignore var name_ by name
     @TMignore var identifier_ by identifier
+    @TMignore var passwordHash_ by passwordHash
     @TMignore var bio_ by bio
     @TMignore var joinedAt_ by joinedAt
 

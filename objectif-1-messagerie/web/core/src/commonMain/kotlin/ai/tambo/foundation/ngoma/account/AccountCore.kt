@@ -129,13 +129,26 @@ object AccountCore {
     private fun normalizeIdentifier(value: String): String =
         value.filterNot { it.isWhitespace() }.lowercase()
 
+    // Une empreinte PBKDF2-SHA-256 écrite en hexadécimal : 64 caractères.
+    private val fingerprintFormat = Regex("[0-9a-f]{64}")
+
+    /** Compare sans s'arrêter à la première différence, pour que la durée ne donne aucun indice. */
+    private fun sameFingerprint(a: String, b: String): Boolean {
+        if (a.length != b.length) return false
+        var difference = 0
+        for (i in a.indices) difference = difference or (a[i].code xor b[i].code)
+        return difference == 0
+    }
+
     context(TmsScope)
     private fun identifierTaken(cleanIdentifier: String): Boolean =
         User.tms.all().any { it.identifier_ == cleanIdentifier }
 
+    /** Inscription. Seule l'empreinte du mot de passe arrive ici ; un mot de passe en clair est refusé. */
     fun register(
         name: String,
         identifier: String,
+        passwordFingerprint: String,
         callback: (String) -> Unit
     ) {
         TGate.data {
@@ -148,6 +161,11 @@ object AccountCore {
                     return@data
                 }
 
+                if (!fingerprintFormat.matches(passwordFingerprint)) {
+                    respond(callback, errorJson("INVALID_PASSWORD"))
+                    return@data
+                }
+
                 // Première barrière : un message clair, avant d'écrire.
                 if (identifierTaken(cleanIdentifier)) {
                     respond(callback, errorJson("IDENTIFIER_ALREADY_EXISTS"))
@@ -157,6 +175,7 @@ object AccountCore {
                 val user = User()
                 user.name_ = cleanName
                 user.identifier_ = cleanIdentifier
+                user.passwordHash_ = passwordFingerprint
                 user.bio_ = ""
                 user.joinedAt_ = Clock.System.now()
                     .toLocalDateTime(TimeZone.currentSystemDefault())
@@ -179,8 +198,13 @@ object AccountCore {
         }
     }
 
+    /**
+     * Connexion par identifiant et mot de passe. Le nom affiché et le numéro interne n'ouvrent plus
+     * de compte. La réponse est la même pour un compte inconnu et pour un mauvais mot de passe.
+     */
     fun login(
         identifier: String,
+        passwordFingerprint: String,
         callback: (String) -> Unit
     ) {
         TGate.data {
@@ -188,13 +212,11 @@ object AccountCore {
                 val cleanIdentifier = normalizeIdentifier(identifier)
 
                 val user = User.tms.all().firstOrNull {
-                    it.identifier_ == cleanIdentifier ||
-                    it.name_.equals(identifier.trim(), ignoreCase = true) ||
-                    it._id_.toString() == cleanIdentifier
+                    it.identifier_ == cleanIdentifier
                 }
 
-                if (user == null) {
-                    respond(callback, errorJson("ACCOUNT_NOT_FOUND"))
+                if (user == null || !sameFingerprint(user.passwordHash_, passwordFingerprint)) {
+                    respond(callback, errorJson("INVALID_CREDENTIALS"))
                     return@data
                 }
 

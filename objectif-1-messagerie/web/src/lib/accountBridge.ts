@@ -1,4 +1,5 @@
 import { openDatabase } from './database'
+import { MIN_PASSWORD_LENGTH, passwordFingerprint } from './password'
 import type { AccountBridge, User } from './types'
 
 type NgomaCore = {
@@ -144,8 +145,9 @@ export class AccountBridgeTModeler implements AccountBridge {
   async login(identifier: string, password: string): Promise<User> {
     const core = await this.getCore()
 
+    const fingerprint = await passwordFingerprint(identifier, password)
     const user = await this.call<User>((callback) =>
-      core.ngomaLogin(identifier, password, callback)
+      core.ngomaLogin(identifier, fingerprint, callback)
     )
 
     this.currentUser = user
@@ -161,8 +163,10 @@ export class AccountBridgeTModeler implements AccountBridge {
   ): Promise<User> {
     const core = await this.getCore()
 
+    if (password.length < MIN_PASSWORD_LENGTH) throw new Error('WEAK_PASSWORD')
+    const fingerprint = await passwordFingerprint(identifier, password)
     const user = await this.call<User>((callback) =>
-      core.ngomaRegister(name, identifier, password, callback)
+      core.ngomaRegister(name, identifier, fingerprint, callback)
     )
 
     this.currentUser = user
