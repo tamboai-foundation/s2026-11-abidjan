@@ -6,6 +6,7 @@ import ai.tambo.foundation.ngoma.models.ConversationType
 import ai.tambo.foundation.ngoma.models.MembershipStatus
 import ai.tambo.foundation.ngoma.models.Message
 import ai.tambo.foundation.ngoma.models.MessageAttachment
+import ai.tambo.foundation.ngoma.models.MessageReaction
 import ai.tambo.foundation.ngoma.models.Session
 import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.tmodeler.ms.ext.all
@@ -18,14 +19,9 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /** TModeler operations for conversations, messages and their attachments. */
 object MessagingCore {
@@ -118,15 +114,13 @@ object MessagingCore {
         }.toString()
     }
 
-    private fun messageReactions(message: Message): JsonObject =
-        runCatching { message.reactions_.jsonObject }.getOrDefault(JsonObject(emptyMap()))
-
     context(TmsScope)
-    private fun encodeMessages(conversationId: Long): String {
+    private fun encodeMessages(conversationId: Long, user: User): String {
         val messages = Message.tms.all()
             .filter { it.conversation_._id_ == conversationId }
             .sortedBy { it.time_.toInstant(TimeZone.UTC).toEpochMilliseconds() }
         val attachments = MessageAttachment.tms.all()
+        val reactionsByMessage = MessageReaction.tms.all().groupBy { it.message_._id_ }
 
         return buildJsonArray {
             messages.forEach { message ->
@@ -134,7 +128,9 @@ object MessagingCore {
                     it.message_._id_ == message._id_
                 }
                 val replyTo = runCatching { message.replyTo_ }.getOrNull()
-                val reactions: JsonElement = messageReactions(message)
+                val reactions = reactionsByMessage[message._id_].orEmpty()
+                val myKey = MessageReaction.keyOf(message._id_, user._id_)
+                val myReaction = reactions.firstOrNull { it.reactionKey_ == myKey }
 
                 add(
                     buildJsonObject {
@@ -164,7 +160,17 @@ object MessagingCore {
                                 },
                             )
                         }
-                        put("reactions", reactions)
+                        put(
+                            "reactions",
+                            buildJsonObject {
+                                reactions.groupBy { it.emoji_ }.forEach { (emoji, rows) ->
+                                    put(emoji, JsonPrimitive(rows.size))
+                                }
+                            },
+                        )
+                        if (myReaction != null) {
+                            put("myReaction", JsonPrimitive(myReaction.emoji_))
+                        }
                     },
                 )
             }
@@ -201,7 +207,7 @@ object MessagingCore {
                 if (activeMember(id, user._id_) == null) {
                     throw OperationFailure("FORBIDDEN")
                 }
-                encodeMessages(id)
+                encodeMessages(id, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGES_LOAD_FAILED")
             }
@@ -313,7 +319,6 @@ object MessagingCore {
                 message.text_ = cleanText
                 message.time_ = now
                 if (reply != null) message.replyTo_ = reply
-                message.reactions_ = JsonObject(emptyMap())
                 message.edited_ = false
                 message.deleted_ = false
                 Message.tms.save(message)
@@ -342,7 +347,7 @@ object MessagingCore {
                     }
                 }
 
-                encodeMessages(id)
+                encodeMessages(id, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_SEND_FAILED")
             }
@@ -362,7 +367,7 @@ object MessagingCore {
                     message.edited_ = true
                     Message.tms.save(message)
                 }
-                encodeMessages(message.conversation_._id_)
+                encodeMessages(message.conversation_._id_, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_EDIT_FAILED")
             }
@@ -381,11 +386,15 @@ object MessagingCore {
                         it.message_._id_ == message._id_
                     }
                     if (attachments.isNotEmpty()) MessageAttachment.tms.delete(true, attachments)
+                    val reactions = MessageReaction.tms.all().filter {
+                        it.message_._id_ == message._id_
+                    }
+                    if (reactions.isNotEmpty()) MessageReaction.tms.delete(true, reactions)
                     message.text_ = ""
                     message.deleted_ = true
                     Message.tms.save(message)
                 }
-                encodeMessages(message.conversation_._id_)
+                encodeMessages(message.conversation_._id_, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_DELETE_FAILED")
             }
@@ -393,6 +402,10 @@ object MessagingCore {
         }
     }
 
+    /**
+     * Une personne a au plus une réaction par message : le même émoji la retire, un autre la remplace.
+     * Le message lui-même n'est jamais réécrit.
+     */
     fun react(messageId: Double, emoji: String, callback: (String) -> Unit) {
         TGate.data {
             val payload = try {
@@ -405,13 +418,22 @@ object MessagingCore {
 
                 val cleanEmoji = emoji.trim()
                 if (!message.deleted_ && cleanEmoji.isNotEmpty()) {
-                    val reactions = messageReactions(message).toMutableMap()
-                    val count = reactions[cleanEmoji]?.jsonPrimitive?.intOrNull ?: 0
-                    reactions[cleanEmoji] = JsonPrimitive(count + 1)
-                    message.reactions_ = JsonObject(reactions)
-                    Message.tms.save(message)
+                    val key = MessageReaction.keyOf(message._id_, user._id_)
+                    val existing = MessageReaction.tms.all().firstOrNull { it.reactionKey_ == key }
+                    if (existing != null && existing.emoji_ == cleanEmoji) {
+                        MessageReaction.tms.delete(true, listOf(existing))
+                    } else {
+                        val reaction = existing ?: MessageReaction().also {
+                            it.message_ = message
+                            it.user_ = user
+                            it.reactionKey_ = key
+                        }
+                        reaction.emoji_ = cleanEmoji
+                        reaction.time_ = Clock.System.now().toLocalDateTime(TimeZone.UTC)
+                        MessageReaction.tms.save(reaction)
+                    }
                 }
-                encodeMessages(message.conversation_._id_)
+                encodeMessages(message.conversation_._id_, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_REACTION_FAILED")
             }

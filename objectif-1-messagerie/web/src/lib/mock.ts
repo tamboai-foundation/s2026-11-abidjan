@@ -147,7 +147,16 @@ export class MessagingBridgeMock implements MessagingBridge {
     this.patch(id, (m) => ({ ...m, deleted: true, text: '', attachment: undefined }))
   }
   react(id: number, emoji: string) {
-    this.patch(id, (m) => ({ ...m, reactions: { ...m.reactions, [emoji]: (m.reactions[emoji] ?? 0) + 1 } }))
+    this.patch(id, (m) => {
+      const reactions = { ...m.reactions }
+      if (m.myReaction) {
+        reactions[m.myReaction] -= 1
+        if (reactions[m.myReaction] === 0) delete reactions[m.myReaction]
+      }
+      if (m.myReaction === emoji) return { ...m, reactions, myReaction: undefined }
+      reactions[emoji] = (reactions[emoji] ?? 0) + 1
+      return { ...m, reactions, myReaction: emoji }
+    })
   }
 
   private patchConv(id: number, f: (c: Conversation) => Conversation) {

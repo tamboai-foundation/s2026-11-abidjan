@@ -12,7 +12,10 @@ export type Message = {
   edited?: boolean
   deleted?: boolean
   attachment?: FileAttachment
+  /** Nombre de personnes par émoji. */
   reactions: Record<string, number>
+  /** Émoji choisi par la personne connectée, si elle a réagi. */
+  myReaction?: string
 }
 
 export type Conversation = {
@@ -48,6 +51,7 @@ export interface MessagingBridge {
   send(conversationId: number, text: string, opts?: { replyToId?: number; attachment?: File }): void
   edit(messageId: number, text: string): void
   remove(messageId: number): void
+  /** Une réaction par personne et par message : le même émoji la retire, un autre la remplace. */
   react(messageId: number, emoji: string): void
   markRead(conversationId: number): void
   setPinned(conversationId: number, value: boolean): void

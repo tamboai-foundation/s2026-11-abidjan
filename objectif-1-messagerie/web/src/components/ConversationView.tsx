@@ -86,14 +86,16 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
                 )}
                 {Object.keys(m.reactions).length > 0 && (
                   <span className="mt-0.5 bg-muted rounded-full px-2 py-0.5 text-xs">
-                    {Object.entries(m.reactions).map(([e, n]) => `${e} ${n}`).join('  ')}
+                    {Object.entries(m.reactions).map(([e, n]) => (
+                      <span key={e} className={`mx-0.5 ${e === m.myReaction ? 'font-bold text-brand' : ''}`}>{e} {n}</span>
+                    ))}
                   </span>
                 )}
                 {menuFor === m.id && (
                   <div className={`absolute z-10 top-full mt-1 ${mine ? 'right-0' : 'left-0'} bg-white rounded-xl shadow-lg border border-hairline py-1 w-48 text-sm`}>
                     <div className="flex px-2">
                       {EMOJIS.map((e) => (
-                        <button key={e} className="flex-1 py-1" onClick={() => { bridge.react(m.id, e); setMenuFor(null) }}>{e}</button>
+                        <button key={e} className={`flex-1 py-1 rounded-lg ${e === m.myReaction ? 'bg-brand-50' : ''}`} onClick={() => { bridge.react(m.id, e); setMenuFor(null) }}>{e}</button>
                       ))}
                     </div>
                     <MenuItem onClick={() => { setReplyTo(m); setEditing(null); setMenuFor(null) }}>Répondre</MenuItem>
