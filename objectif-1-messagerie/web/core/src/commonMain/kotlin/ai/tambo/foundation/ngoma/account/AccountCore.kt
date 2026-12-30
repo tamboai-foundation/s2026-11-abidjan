@@ -125,6 +125,14 @@ object AccountCore {
         }
     }
 
+    /** Une seule écriture par identifiant : « Awa@Test.ci » et « awa@test.ci » sont le même compte. */
+    private fun normalizeIdentifier(value: String): String =
+        value.filterNot { it.isWhitespace() }.lowercase()
+
+    context(TmsScope)
+    private fun identifierTaken(cleanIdentifier: String): Boolean =
+        User.tms.all().any { it.identifier_ == cleanIdentifier }
+
     fun register(
         name: String,
         identifier: String,
@@ -133,18 +141,15 @@ object AccountCore {
         TGate.data {
             try {
                 val cleanName = name.trim()
-                val cleanIdentifier = identifier.trim()
+                val cleanIdentifier = normalizeIdentifier(identifier)
 
                 if (cleanName.isBlank() || cleanIdentifier.isBlank()) {
                     respond(callback, errorJson("INVALID_ACCOUNT_DATA"))
                     return@data
                 }
 
-                val existing = User.tms.all().any {
-                    it.identifier_.equals(cleanIdentifier, ignoreCase = true)
-                }
-
-                if (existing) {
+                // Première barrière : un message clair, avant d'écrire.
+                if (identifierTaken(cleanIdentifier)) {
                     respond(callback, errorJson("IDENTIFIER_ALREADY_EXISTS"))
                     return@data
                 }
@@ -156,7 +161,15 @@ object AccountCore {
                 user.joinedAt_ = Clock.System.now()
                     .toLocalDateTime(TimeZone.currentSystemDefault())
 
-                User.tms.save(user)
+                // Seconde barrière : unique() refuse la ligne si un autre compte
+                // a pris l'identifiant entre la vérification et l'écriture.
+                try {
+                    User.tms.save(user)
+                } catch (failure: Throwable) {
+                    if (!identifierTaken(cleanIdentifier)) throw failure
+                    respond(callback, errorJson("IDENTIFIER_ALREADY_EXISTS"))
+                    return@data
+                }
                 saveSession(user)
 
                 respond(callback, userJson(user))
@@ -172,11 +185,11 @@ object AccountCore {
     ) {
         TGate.data {
             try {
-                val cleanIdentifier = identifier.trim()
+                val cleanIdentifier = normalizeIdentifier(identifier)
 
                 val user = User.tms.all().firstOrNull {
-                    it.identifier_.equals(cleanIdentifier, ignoreCase = true) ||
-                    it.name_.equals(cleanIdentifier, ignoreCase = true) ||
+                    it.identifier_ == cleanIdentifier ||
+                    it.name_.equals(identifier.trim(), ignoreCase = true) ||
                     it._id_.toString() == cleanIdentifier
                 }
 

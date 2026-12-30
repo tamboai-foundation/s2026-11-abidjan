@@ -9,7 +9,11 @@ import ai.tambo.tmodeler.ms.Tms
 class User : TModel<User>() {
 
     var name = TextField().default("")
-    var identifier = TextField().default("")
+
+    // Identifiant de connexion (téléphone ou e-mail), toujours écrit sous sa forme normalisée.
+    // unique() : la base elle-même refuse deux comptes avec le même identifiant.
+    var identifier = TextField().default("").unique()
+
     var bio = TextField().nullable()
     var joinedAt = TimeField().nullable()
 
