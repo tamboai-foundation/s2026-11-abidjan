@@ -300,6 +300,9 @@ object MessagingCore {
                 if (cleanText.isEmpty() && cleanAttachment.isEmpty()) {
                     throw OperationFailure("EMPTY_MESSAGE")
                 }
+                if (cleanAttachment.isNotEmpty() && !MediaRef.isValid(attachmentUrl)) {
+                    throw OperationFailure("INVALID_ATTACHMENT")
+                }
 
                 if (replyToId != 0.0 && localId(replyToId) == null) {
                     throw OperationFailure("INVALID_REPLY")

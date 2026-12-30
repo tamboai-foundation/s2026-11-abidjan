@@ -57,8 +57,9 @@ object PostController {
             val trimmedUrl = mediaUrl.trim()
             val cleanCaption = caption.trim()
             val author = AccountCore.currentUser()
+            val mediaAccepted = trimmedUrl.isEmpty() || MediaRef.isValid(trimmedUrl)
 
-            if (author != null && (cleanCaption.isNotEmpty() || trimmedUrl.isNotEmpty())) {
+            if (author != null && mediaAccepted && (cleanCaption.isNotEmpty() || trimmedUrl.isNotEmpty())) {
                 val post = Post()
                 post.author_ = author
                 post.caption_ = cleanCaption

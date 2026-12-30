@@ -60,7 +60,7 @@ export interface MessagingBridge {
   createConversation(title: string, participantId?: number): Promise<number>
 }
 
-/** Publication (M1 SI, module 3) : média facultatif (photo ou vidéo) et légende. `mediaUrl` vide : légende seule, affichée sur une carte colorée. */
+/** Publication (M1 SI, module 3) : média facultatif (photo ou vidéo) et légende. `mediaUrl` est une référence « media:… » (voir files.ts) ; vide : légende seule, affichée sur une carte colorée. */
 export type Post = {
   id: number
   authorId: number

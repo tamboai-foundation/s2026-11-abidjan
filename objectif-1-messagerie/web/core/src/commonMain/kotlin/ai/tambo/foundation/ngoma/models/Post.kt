@@ -18,6 +18,7 @@ class Post : TModel<Post>() {
 
     var author = ModelField(User::class)
     var caption = TextField().default("")
+    // Référence du fichier (« media:… »), jamais son contenu : voir MediaRef.
     var mediaUrl = TextField().nullable()
     var mediaType = EnumField(PostMediaType.values()).nullable()
     var time = TimeField()

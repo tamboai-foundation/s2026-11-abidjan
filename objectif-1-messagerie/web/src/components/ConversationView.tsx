@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Conversation, Message, MessagingBridge } from '../lib/bridge'
+import type { FileAttachment } from '../lib/files'
+import { useMediaUrl } from '../lib/useMediaUrl'
 import { Avatar, hour, useBridge } from './Home'
 
 const EMOJIS = ['👍', '❤️', '😂', '😮']
@@ -75,15 +77,7 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
                   )}
                   <p className="text-[11px] opacity-65 text-right">{hour(m.time)}{m.edited ? ' · modifié' : ''}</p>
                 </button>
-                {!m.deleted && m.attachment?.url && (
-                  <a
-                    href={m.attachment.url}
-                    download={m.attachment.name}
-                    className="text-xs text-secondary underline mt-1"
-                  >
-                    Télécharger la pièce jointe
-                  </a>
-                )}
+                {!m.deleted && m.attachment?.url && <AttachmentLink attachment={m.attachment} />}
                 {Object.keys(m.reactions).length > 0 && (
                   <span className="mt-0.5 bg-muted rounded-full px-2 py-0.5 text-xs">
                     {Object.entries(m.reactions).map(([e, n]) => (
@@ -144,6 +138,17 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
         </button>
       </footer>
     </div>
+  )
+}
+
+function AttachmentLink({ attachment }: { attachment: FileAttachment }) {
+  const url = useMediaUrl(attachment.url)
+  if (url === undefined) return null
+  if (url === null) return <span className="text-xs text-secondary mt-1">Fichier indisponible sur cet appareil</span>
+  return (
+    <a href={url} download={attachment.name} className="text-xs text-secondary underline mt-1">
+      Télécharger la pièce jointe
+    </a>
   )
 }
 

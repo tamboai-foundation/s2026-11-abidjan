@@ -12,7 +12,7 @@ import {
   updateConversationPreferenceInCore,
 } from './tm'
 import type { AccountBridge, Conversation, Message, MessagingBridge } from './types'
-import { fileToDataUrl } from './files'
+import { deleteMedia, saveMedia } from './files'
 
 type AccountSession = Pick<AccountBridge, 'getCurrentUserId' | 'subscribe'>
 
@@ -122,6 +122,14 @@ export class MessagingBridgeTModeler implements MessagingBridge {
     return null
   }
 
+  private findMessage(messageId: number): Message | undefined {
+    for (const messages of this.messagesCache.values()) {
+      const found = messages.find((message) => message.id === messageId)
+      if (found) return found
+    }
+    return undefined
+  }
+
   private applyMessageResult(messages: Message[] | null, fallbackConversationId: number | null) {
     if (messages === null) return
     const conversationId = messages[0]?.conversationId ?? fallbackConversationId
@@ -159,7 +167,7 @@ export class MessagingBridgeTModeler implements MessagingBridge {
       const attachment = options?.attachment
         ? {
             name: options.attachment.name,
-            url: await fileToDataUrl(options.attachment),
+            url: await saveMedia(options.attachment),
             type: options.attachment.type,
             size: options.attachment.size,
           }
@@ -168,6 +176,8 @@ export class MessagingBridgeTModeler implements MessagingBridge {
         replyToId: options?.replyToId,
         attachment,
       })
+      // Message refusé : son fichier ne servira à personne.
+      if (messages === null && attachment) await deleteMedia(attachment.url)
       this.applyMessageResult(messages, conversationId)
     }
     void send().catch((error) => console.error('Could not send the message:', error))
@@ -184,9 +194,14 @@ export class MessagingBridgeTModeler implements MessagingBridge {
   remove(messageId: number): void {
     if (!isTModelerReady()) return
     const conversationId = this.findConversationIdForMessage(messageId)
-    void deleteMessageInCore(messageId).then((messages) => {
+    const attachment = this.findMessage(messageId)?.attachment
+    const remove = async () => {
+      const messages = await deleteMessageInCore(messageId)
       this.applyMessageResult(messages, conversationId)
-    })
+      const deleted = messages?.some((message) => message.id === messageId && message.deleted)
+      if (attachment && deleted) await deleteMedia(attachment.url)
+    }
+    void remove().catch((error) => console.error('Could not remove the message:', error))
   }
 
   react(messageId: number, emoji: string): void {

@@ -12,6 +12,7 @@ class MessageAttachment : TModel<MessageAttachment>() {
 
     var message = ModelField(Message::class)
     var fileName = TextField().default("")
+    // Référence du fichier (« media:… »), jamais son contenu : voir MediaRef.
     var fileUrl = TextField().default("")
     var fileType = TextField().default("")
     var fileSize = IntField().default(0)
