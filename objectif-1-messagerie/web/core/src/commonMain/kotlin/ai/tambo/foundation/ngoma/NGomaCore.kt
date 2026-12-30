@@ -15,7 +15,7 @@ import kotlin.js.JsName
  */
 object NGomaCore {
     // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
-    const val DB_VERSION = 2
+    const val DB_VERSION = 3
 
     private var ready = false
 
@@ -28,6 +28,11 @@ object NGomaCore {
     }
 
 }
+
+/** Version de la base : l'interface s'en sert pour effacer les bases des versions précédentes. */
+@JsExport
+@JsName("ngomaDbVersion")
+fun ngomaDbVersion(): Int = NGomaCore.DB_VERSION
 
 @JsExport
 @JsName("ngomaInit")

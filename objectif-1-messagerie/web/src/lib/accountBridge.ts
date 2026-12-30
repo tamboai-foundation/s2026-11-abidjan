@@ -1,7 +1,8 @@
-import { DB_NAME } from './config'
+import { openDatabase } from './database'
 import type { AccountBridge, User } from './types'
 
 type NgomaCore = {
+  ngomaDbVersion: () => number
   ngomaInit: (dbName: string) => boolean
   ngomaRestoreSession: (callback: (json: string) => void) => void
   ngomaRegister: (
@@ -72,7 +73,7 @@ export class AccountBridgeTModeler implements AccountBridge {
 
     const core = module.default ?? module
 
-    if (!core.ngomaInit(DB_NAME)) {
+    if (!openDatabase(core)) {
       throw new Error('TMODELER_INITIALIZATION_FAILED')
     }
 

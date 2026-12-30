@@ -1,9 +1,10 @@
 // Chargement du core Kotlin/Wasm (TModeler) et adaptateurs Promise pour les callbacks Kotlin.
 // Le core est construit par `npm run core:build` puis copié par `npm run sync:core` dans src/core.
-import { DB_NAME } from './config'
+import { openDatabase } from './database'
 import type { Conversation, Message, Post, PostComment } from './types'
 
 type NGomaCore = {
+  ngomaDbVersion(): number
   ngomaInit(dbName: string): boolean
   ngomaListPosts(cb: (json: string) => void): void
   ngomaPublishPost(caption: string, mediaUrl: string, mediaType: string, cb: (json: string) => void): void
@@ -60,7 +61,7 @@ export async function startTModeler(): Promise<boolean> {
     if (!load) return false
     const mod = await load()
     const c = (mod.default ?? mod) as NGomaCore
-    if (!c.ngomaInit(DB_NAME)) return false
+    if (!openDatabase(c)) return false
     core = c
     readyListeners.forEach((l) => l())
     return true
