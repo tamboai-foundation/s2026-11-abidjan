@@ -1,5 +1,5 @@
 import { openDatabase } from './database'
-import { MIN_PASSWORD_LENGTH, passwordFingerprint } from './password'
+import { MIN_PASSWORD_LENGTH, empreinte, nouveauSel } from './password'
 import type { AccountBridge, User } from './types'
 
 type NgomaCore = {
@@ -9,12 +9,14 @@ type NgomaCore = {
   ngomaRegister: (
     name: string,
     identifier: string,
-    password: string,
+    passwordSalt: string,
+    passwordHash: string,
     callback: (json: string) => void
   ) => void
+  ngomaPasswordSalt: (identifier: string, callback: (json: string) => void) => void
   ngomaLogin: (
     identifier: string,
-    password: string,
+    passwordHash: string,
     callback: (json: string) => void
   ) => void
   ngomaGetUsers: (query: string, callback: (json: string) => void) => void
@@ -145,7 +147,11 @@ export class AccountBridgeTModeler implements AccountBridge {
   async login(identifier: string, password: string): Promise<User> {
     const core = await this.getCore()
 
-    const fingerprint = await passwordFingerprint(identifier, password)
+    const { salt } = await this.call<{ salt: string }>((callback) =>
+      core.ngomaPasswordSalt(identifier, callback)
+    )
+    // Compte inconnu : on fait le même calcul avec un sel au hasard, et login() refuse.
+    const fingerprint = await empreinte(password, salt || nouveauSel())
     const user = await this.call<User>((callback) =>
       core.ngomaLogin(identifier, fingerprint, callback)
     )
@@ -164,9 +170,10 @@ export class AccountBridgeTModeler implements AccountBridge {
     const core = await this.getCore()
 
     if (password.length < MIN_PASSWORD_LENGTH) throw new Error('WEAK_PASSWORD')
-    const fingerprint = await passwordFingerprint(identifier, password)
+    const salt = nouveauSel()
+    const fingerprint = await empreinte(password, salt)
     const user = await this.call<User>((callback) =>
-      core.ngomaRegister(name, identifier, fingerprint, callback)
+      core.ngomaRegister(name, identifier, salt, fingerprint, callback)
     )
 
     this.currentUser = user

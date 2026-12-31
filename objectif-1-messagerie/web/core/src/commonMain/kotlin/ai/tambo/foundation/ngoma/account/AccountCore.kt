@@ -132,6 +132,9 @@ object AccountCore {
     // Une empreinte PBKDF2-SHA-256 écrite en hexadécimal : 64 caractères.
     private val fingerprintFormat = Regex("[0-9a-f]{64}")
 
+    // Un sel tiré par crypto.randomUUID() : 36 caractères.
+    private val saltFormat = Regex("[0-9a-f-]{36}")
+
     /** Compare sans s'arrêter à la première différence, pour que la durée ne donne aucun indice. */
     private fun sameFingerprint(a: String, b: String): Boolean {
         if (a.length != b.length) return false
@@ -144,10 +147,14 @@ object AccountCore {
     private fun identifierTaken(cleanIdentifier: String): Boolean =
         User.tms.all().any { it.identifier_ == cleanIdentifier }
 
-    /** Inscription. Seule l'empreinte du mot de passe arrive ici ; un mot de passe en clair est refusé. */
+    /**
+     * Inscription. Le sel du compte et l'empreinte du mot de passe arrivent ici, et sont enregistrés
+     * ensemble ; un mot de passe en clair est refusé.
+     */
     fun register(
         name: String,
         identifier: String,
+        passwordSalt: String,
         passwordFingerprint: String,
         callback: (String) -> Unit
     ) {
@@ -161,7 +168,7 @@ object AccountCore {
                     return@data
                 }
 
-                if (!fingerprintFormat.matches(passwordFingerprint)) {
+                if (!saltFormat.matches(passwordSalt) || !fingerprintFormat.matches(passwordFingerprint)) {
                     respond(callback, errorJson("INVALID_PASSWORD"))
                     return@data
                 }
@@ -175,6 +182,7 @@ object AccountCore {
                 val user = User()
                 user.name_ = cleanName
                 user.identifier_ = cleanIdentifier
+                user.passwordSalt_ = passwordSalt
                 user.passwordHash_ = passwordFingerprint
                 user.bio_ = ""
                 user.joinedAt_ = Clock.System.now()
@@ -194,6 +202,22 @@ object AccountCore {
                 respond(callback, userJson(user))
             } catch (_: Throwable) {
                 respond(callback, errorJson("ACCOUNT_CREATION_FAILED"))
+            }
+        }
+    }
+
+    /**
+     * Le sel enregistré à l'inscription, pour recalculer l'empreinte à la connexion.
+     * Sel vide si aucun compte n'a cet identifiant : login() refusera ensuite, comme pour un mauvais mot de passe.
+     */
+    fun passwordSalt(identifier: String, callback: (String) -> Unit) {
+        TGate.data {
+            try {
+                val cleanIdentifier = normalizeIdentifier(identifier)
+                val user = User.tms.all().firstOrNull { it.identifier_ == cleanIdentifier }
+                respond(callback, """{"salt":"${escapeJson(user?.passwordSalt_ ?: "")}"}""")
+            } catch (_: Throwable) {
+                respond(callback, errorJson("LOGIN_FAILED"))
             }
         }
     }

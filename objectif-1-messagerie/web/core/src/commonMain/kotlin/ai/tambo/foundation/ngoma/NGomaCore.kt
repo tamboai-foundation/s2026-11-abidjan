@@ -15,7 +15,7 @@ import kotlin.js.JsName
  */
 object NGomaCore {
     // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
-    const val DB_VERSION = 3
+    const val DB_VERSION = 4
 
     private var ready = false
 
@@ -50,16 +50,26 @@ fun ngomaInit(dbName: String): Boolean = try {
 @JsName("ngomaRestoreSession")
 fun ngomaRestoreSession(callback: (String) -> Unit) = AccountCore.restoreSession(callback)
 
-// password : l'empreinte calculée par accountBridge.ts, jamais le mot de passe saisi.
+// passwordHash : l'empreinte calculée par accountBridge.ts, jamais le mot de passe saisi.
 @JsExport
 @JsName("ngomaRegister")
-fun ngomaRegister(name: String, identifier: String, password: String, callback: (String) -> Unit) =
-    AccountCore.register(name, identifier, password, callback)
+fun ngomaRegister(
+    name: String,
+    identifier: String,
+    passwordSalt: String,
+    passwordHash: String,
+    callback: (String) -> Unit,
+) = AccountCore.register(name, identifier, passwordSalt, passwordHash, callback)
+
+@JsExport
+@JsName("ngomaPasswordSalt")
+fun ngomaPasswordSalt(identifier: String, callback: (String) -> Unit) =
+    AccountCore.passwordSalt(identifier, callback)
 
 @JsExport
 @JsName("ngomaLogin")
-fun ngomaLogin(identifier: String, password: String, callback: (String) -> Unit) =
-    AccountCore.login(identifier, password, callback)
+fun ngomaLogin(identifier: String, passwordHash: String, callback: (String) -> Unit) =
+    AccountCore.login(identifier, passwordHash, callback)
 
 @JsExport
 @JsName("ngomaGetUsers")
