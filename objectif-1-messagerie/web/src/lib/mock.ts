@@ -93,7 +93,7 @@ export class MessagingBridgeMock implements MessagingBridge {
   }
 
   private seed(conversationId: number, authorId: number, text: string, time: number) {
-    this.msgs.push({ id: this.nextId++, conversationId, authorId, text, time, reactions: {} })
+    this.msgs.push({ id: this.nextId++, conversationId, authorId, text, time, reactions: {}, myReactions: [] })
   }
 
   private emit() {
@@ -126,6 +126,7 @@ export class MessagingBridgeMock implements MessagingBridge {
         size: opts.attachment.size,
       } : undefined,
       reactions: {},
+      myReactions: [],
     })
     this.emit()
     // Réponse simulée d'un interlocuteur
@@ -149,13 +150,13 @@ export class MessagingBridgeMock implements MessagingBridge {
   react(id: number, emoji: string) {
     this.patch(id, (m) => {
       const reactions = { ...m.reactions }
-      if (m.myReaction) {
-        reactions[m.myReaction] -= 1
-        if (reactions[m.myReaction] === 0) delete reactions[m.myReaction]
+      if (m.myReactions.includes(emoji)) {
+        reactions[emoji] -= 1
+        if (reactions[emoji] === 0) delete reactions[emoji]
+        return { ...m, reactions, myReactions: m.myReactions.filter((e) => e !== emoji) }
       }
-      if (m.myReaction === emoji) return { ...m, reactions, myReaction: undefined }
       reactions[emoji] = (reactions[emoji] ?? 0) + 1
-      return { ...m, reactions, myReaction: emoji }
+      return { ...m, reactions, myReactions: [...m.myReactions, emoji] }
     })
   }
 

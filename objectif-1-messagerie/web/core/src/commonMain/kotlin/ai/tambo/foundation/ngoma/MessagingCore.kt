@@ -193,8 +193,7 @@ object MessagingCore {
                 }
                 val replyTo = runCatching { message.replyTo_ }.getOrNull()
                 val reactions = reactionsByMessage[message._id_].orEmpty()
-                val myKey = MessageReaction.keyOf(message._id_, user._id_)
-                val myReaction = reactions.firstOrNull { it.reactionKey_ == myKey }
+                val myReactions = reactions.filter { it.user_._id_ == user._id_ }
 
                 add(
                     buildJsonObject {
@@ -232,9 +231,10 @@ object MessagingCore {
                                 }
                             },
                         )
-                        if (myReaction != null) {
-                            put("myReaction", JsonPrimitive(myReaction.emoji_))
-                        }
+                        put(
+                            "myReactions",
+                            buildJsonArray { myReactions.forEach { add(JsonPrimitive(it.emoji_)) } },
+                        )
                     },
                 )
             }
@@ -481,7 +481,7 @@ object MessagingCore {
     }
 
     /**
-     * Une personne a au plus une réaction par message : le même émoji la retire, un autre la remplace.
+     * Le même émoji cliqué de nouveau supprime sa ligne ; un autre émoji ajoute une ligne et garde les précédentes.
      * Le message lui-même n'est jamais réécrit.
      */
     fun react(messageId: Double, emoji: String, callback: (String) -> Unit) {
@@ -496,16 +496,15 @@ object MessagingCore {
 
                 val cleanEmoji = emoji.trim()
                 if (!message.deleted_ && cleanEmoji.isNotEmpty()) {
-                    val key = MessageReaction.keyOf(message._id_, user._id_)
+                    val key = MessageReaction.keyOf(message._id_, user._id_, cleanEmoji)
                     val existing = MessageReaction.tms.all().firstOrNull { it.reactionKey_ == key }
-                    if (existing != null && existing.emoji_ == cleanEmoji) {
+                    if (existing != null) {
                         MessageReaction.tms.delete(true, listOf(existing))
                     } else {
-                        val reaction = existing ?: MessageReaction().also {
-                            it.message_ = message
-                            it.user_ = user
-                            it.reactionKey_ = key
-                        }
+                        val reaction = MessageReaction()
+                        reaction.message_ = message
+                        reaction.user_ = user
+                        reaction.reactionKey_ = key
                         reaction.emoji_ = cleanEmoji
                         reaction.time_ = Clock.System.now().toLocalDateTime(TimeZone.UTC)
                         MessageReaction.tms.save(reaction)

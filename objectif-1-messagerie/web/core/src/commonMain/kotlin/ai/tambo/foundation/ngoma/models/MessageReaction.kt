@@ -7,7 +7,7 @@ import ai.tambo.tmodeler.model.TModel
 import ai.tambo.tmodeler.model.TMignore
 import ai.tambo.tmodeler.ms.Tms
 
-/** Une ligne = la réaction d'une personne à un message. Le total affiché se calcule en comptant les lignes. */
+/** Une ligne = un émoji posé par une personne sur un message. Le total affiché se calcule en comptant les lignes. */
 class MessageReaction : TModel<MessageReaction>() {
 
     var message = ModelField(Message::class)
@@ -15,7 +15,8 @@ class MessageReaction : TModel<MessageReaction>() {
     var emoji = TextField().default("")
     var time = TimeField()
 
-    // « message:personne ». unique() : la base refuse deux réactions de la même personne au même message
+    // « message:personne:émoji ». unique() : la base refuse deux fois le même émoji de la même personne
+    // sur le même message. Une personne peut en revanche garder plusieurs émojis différents
     // (même idée que directKey dans Conversation).
     var reactionKey = TextField().default("").unique()
 
@@ -28,6 +29,6 @@ class MessageReaction : TModel<MessageReaction>() {
     companion object {
         val tms by lazy { Tms(MessageReaction::class) }
 
-        fun keyOf(messageId: Long, userId: Long): String = "$messageId:$userId"
+        fun keyOf(messageId: Long, userId: Long, emoji: String): String = "$messageId:$userId:$emoji"
     }
 }

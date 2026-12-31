@@ -14,8 +14,8 @@ export type Message = {
   attachment?: FileAttachment
   /** Nombre de personnes par émoji. */
   reactions: Record<string, number>
-  /** Émoji choisi par la personne connectée, si elle a réagi. */
-  myReaction?: string
+  /** Émojis posés par la personne connectée ; liste vide si elle n'a pas réagi. */
+  myReactions: string[]
 }
 
 export type Conversation = {
