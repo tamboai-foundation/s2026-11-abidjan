@@ -15,7 +15,7 @@ import kotlin.js.JsName
  */
 object NGomaCore {
     // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
-    const val DB_VERSION = 5
+    const val DB_VERSION = 6
 
     private var ready = false
 
@@ -119,6 +119,14 @@ fun ngomaRemovePost(postId: Double, cb: (String) -> Unit) =
 @JsName("ngomaTogglePostLike")
 fun ngomaTogglePostLike(postId: Double, cb: (String) -> Unit) =
     PostController.toggleLike(postId, cb)
+
+// =============================================================
+// MEDIA EXPORTS
+// =============================================================
+
+@JsExport
+@JsName("ngomaMediaIsUsed")
+fun ngomaMediaIsUsed(path: String, cb: (String) -> Unit) = MediaCore.isUsed(path, cb)
 
 // =============================================================
 // COMMENT EXPORTS

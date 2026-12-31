@@ -1,3 +1,5 @@
+import { mediaIsUsedInCore } from './tm'
+
 export type FileAttachment = {
   name: string
   /** Référence du fichier (« media:… ») ; mediaObjectUrl() la transforme en adresse affichable. */
@@ -7,7 +9,7 @@ export type FileAttachment = {
 }
 
 // Les fichiers vont dans IndexedDB, la base du navigateur prévue pour les contenus volumineux.
-// La base TModeler ne garde qu'une référence courte : « media: » + un identifiant unique.
+// La base TModeler n'en garde que le chemin, dans Media.file : « media: » + un identifiant unique.
 const MEDIA_DB = 'ngoma_media'
 const STORE = 'files'
 const PREFIX = 'media:'
@@ -69,9 +71,10 @@ export function mediaObjectUrl(reference: string): Promise<string | null> {
   return url
 }
 
-/** Supprime le fichier quand sa publication ou son message disparaît. */
-export async function deleteMedia(reference: string): Promise<void> {
+/** Supprime le fichier, sauf si une autre publication ou un autre message le montre encore. */
+export async function deleteUnusedMedia(reference: string): Promise<void> {
   if (!reference.startsWith(PREFIX)) return
+  if ((await mediaIsUsedInCore(reference)) !== false) return
   const url = objectUrls.get(reference)
   objectUrls.delete(reference)
   await withStore('readwrite', (store) => store.delete(reference))

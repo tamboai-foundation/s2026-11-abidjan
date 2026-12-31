@@ -11,6 +11,7 @@ type NGomaCore = {
   ngomaEditPost(postId: number, caption: string, cb: (json: string) => void): void
   ngomaRemovePost(postId: number, cb: (json: string) => void): void
   ngomaTogglePostLike(postId: number, cb: (json: string) => void): void
+  ngomaMediaIsUsed(path: string, cb: (json: string) => void): void
   ngomaCommentList(postId: number, cb: (json: string) => void): void
   ngomaCommentAdd(postId: number, text: string, parentId: number, cb: (json: string) => void): void
   ngomaCommentEdit(commentId: number, text: string, cb: (json: string) => void): void
@@ -118,6 +119,11 @@ export function removePostInCore(postId: number): Promise<Post[] | null> {
 
 export function togglePostLikeInCore(postId: number): Promise<Post[] | null> {
   return callJsonCore<Post[]>((c, cb) => c.ngomaTogglePostLike(postId, cb))
+}
+
+/** false : plus aucune publication ni aucun message ne montre ce fichier ; null : le core n'a pas répondu. */
+export function mediaIsUsedInCore(path: string): Promise<boolean | null> {
+  return callJsonCore<boolean>((c, cb) => c.ngomaMediaIsUsed(path, cb))
 }
 
 export function listCommentsFromCore(postId: number): Promise<PostComment[] | null> {

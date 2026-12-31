@@ -16,7 +16,7 @@ import {
   updateConversationPreferenceInCore,
 } from './tm'
 import type { AccountBridge, Conversation, ConversationMember, Message, MessagingBridge } from './types'
-import { deleteMedia, saveMedia } from './files'
+import { deleteUnusedMedia, saveMedia } from './files'
 
 type AccountSession = Pick<AccountBridge, 'getCurrentUserId' | 'subscribe'>
 
@@ -181,7 +181,7 @@ export class MessagingBridgeTModeler implements MessagingBridge {
         attachment,
       })
       // Message refusé : son fichier ne servira à personne.
-      if (messages === null && attachment) await deleteMedia(attachment.url)
+      if (messages === null && attachment) await deleteUnusedMedia(attachment.url)
       this.applyMessageResult(messages, conversationId)
     }
     void send().catch((error) => console.error('Could not send the message:', error))
@@ -203,7 +203,7 @@ export class MessagingBridgeTModeler implements MessagingBridge {
       const messages = await deleteMessageInCore(messageId)
       this.applyMessageResult(messages, conversationId)
       const deleted = messages?.some((message) => message.id === messageId && message.deleted)
-      if (attachment && deleted) await deleteMedia(attachment.url)
+      if (attachment && deleted) await deleteUnusedMedia(attachment.url)
     }
     void remove().catch((error) => console.error('Could not remove the message:', error))
   }

@@ -216,8 +216,9 @@ object MessagingCore {
                             put(
                                 "attachment",
                                 buildJsonObject {
+                                    val path = runCatching { attachment.media_.file_.path() }.getOrDefault("")
                                     put("name", JsonPrimitive(attachment.fileName_))
-                                    put("url", JsonPrimitive(attachment.fileUrl_))
+                                    put("url", JsonPrimitive(path))
                                     put("type", JsonPrimitive(attachment.fileType_))
                                     put("size", JsonPrimitive(attachment.fileSize_))
                                 },
@@ -369,7 +370,7 @@ object MessagingCore {
                 if (cleanText.isEmpty() && cleanAttachment.isEmpty()) {
                     throw OperationFailure("EMPTY_MESSAGE")
                 }
-                if (cleanAttachment.isNotEmpty() && !MediaRef.isValid(attachmentUrl)) {
+                if (cleanAttachment.isNotEmpty() && !MediaCore.isValid(attachmentUrl)) {
                     throw OperationFailure("INVALID_ATTACHMENT")
                 }
 
@@ -396,10 +397,12 @@ object MessagingCore {
                 Message.tms.save(message)
 
                 if (cleanAttachment.isNotEmpty()) {
+                    // Le Media est enregistré avant la pièce jointe qui le montre.
+                    val media = MediaCore.findOrCreate(attachmentUrl, MediaCore.typeOf(attachmentType))
                     val attachment = MessageAttachment()
                     attachment.message_ = message
                     attachment.fileName_ = cleanAttachment
-                    attachment.fileUrl_ = attachmentUrl
+                    attachment.media_ = media
                     attachment.fileType_ = attachmentType
                     attachment.fileSize_ = attachmentSize
                         .takeIf { it.isFinite() && it >= 0.0 && it <= Int.MAX_VALUE.toDouble() }
@@ -463,7 +466,11 @@ object MessagingCore {
                     val attachments = MessageAttachment.tms.all().filter {
                         it.message_._id_ == message._id_
                     }
-                    if (attachments.isNotEmpty()) MessageAttachment.tms.delete(true, attachments)
+                    if (attachments.isNotEmpty()) {
+                        val medias = attachments.mapNotNull { runCatching { it.media_ }.getOrNull() }
+                        MessageAttachment.tms.delete(true, attachments)
+                        medias.forEach { MediaCore.deleteIfUnused(it) }
+                    }
                     val reactions = MessageReaction.tms.all().filter {
                         it.message_._id_ == message._id_
                     }

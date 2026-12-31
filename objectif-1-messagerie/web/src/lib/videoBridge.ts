@@ -13,7 +13,7 @@ import {
   togglePostLikeInCore,
 } from './tm'
 import type { Post, PostComment, VideoBridge } from './types'
-import { deleteMedia, saveMedia } from './files'
+import { deleteUnusedMedia, saveMedia } from './files'
 
 /** React adapter for the Post, PostLike, Comment and CommentLike TModeler operations. */
 export class VideoBridgeTModeler implements VideoBridge {
@@ -113,7 +113,7 @@ export class VideoBridgeTModeler implements VideoBridge {
       const mediaUrl = input.file ? await saveMedia(input.file) : ''
       const list = await publishPostInCore(input.caption, mediaUrl, mediaType)
       // Publication refusée : son fichier ne servira à personne.
-      if (mediaUrl && !list?.some((post) => post.mediaUrl === mediaUrl)) await deleteMedia(mediaUrl)
+      if (mediaUrl && !list?.some((post) => post.mediaUrl === mediaUrl)) await deleteUnusedMedia(mediaUrl)
       this.applyPosts(list)
     }
     void publish().catch((error) => console.error('Could not publish the post:', error))
@@ -133,7 +133,7 @@ export class VideoBridgeTModeler implements VideoBridge {
       const list = await removePostInCore(postId)
       this.applyPosts(list)
       const removed = list !== null && !list.some((post) => post.id === postId)
-      if (mediaUrl && removed) await deleteMedia(mediaUrl)
+      if (mediaUrl && removed) await deleteUnusedMedia(mediaUrl)
     }
     void remove().catch((error) => console.error('Could not remove the post:', error))
   }
