@@ -18,8 +18,8 @@ Barre d'onglets : **Messages**, **Vidéos**, **Personnes**, **Profil**.
 ## Ponts TModeler
 - Interfaces : `src/lib/types.ts` (`AccountBridge`, `MessagingBridge`, `VideoBridge`).
 - Les classes de démonstration restent dans `src/lib/mock.ts`, mais `src/lib/bridge.ts` instancie les trois ponts TModeler : comptes, messagerie et publications.
-- Les modèles métier sont dans `core/src/commonMain/.../models/`; leurs opérations sont dans `AccountCore.kt`, `MessagingCore.kt`, `PostController.kt` et `CommentCore.kt`.
-- Les médias choisis sont enregistrés dans les champs TModeler sous forme de data URL pour rester accessibles après rechargement ; les fichiers volumineux augmentent donc la taille de la base locale.
+- Les modèles métier sont dans `core/src/commonMain/.../models/`; leurs opérations sont dans `AccountCore.kt`, `MessagingCore.kt`, `PostController.kt`, `CommentCore.kt` et `MediaCore.kt`.
+- Les photos, vidéos et pièces jointes sont rangées dans IndexedDB (`src/lib/files.ts`). Dans TModeler, chaque fichier est une ligne de `Media` : `file` (`FileField`) garde son chemin, `media:` suivi d'un identifiant unique, et `type` dit si c'est une image, une vidéo, un son, un document ou un autre fichier. `Post.media` et `MessageAttachment.media` pointent vers cette ligne ; une publication et un message peuvent donc montrer le même fichier, qui n'est effacé que lorsque plus rien ne le montre (`MediaCore.kt`). Le `TFile` web de TModeler vit en mémoire et se vide au rechargement : c'est pourquoi les octets restent dans IndexedDB. Un fichier n'existe donc que dans le navigateur qui l'a reçu, tant que l'application n'a pas de serveur.
 
 ## TModeler (core Kotlin/Wasm)
 - `core/` : `co.tamboai:TModeler:1.0.1` (Maven Central), `core/src/commonMain/.../NGomaCore.kt` initialise les modèles métier et expose leurs contrôleurs.
@@ -29,12 +29,12 @@ npm run core:build
 npm run sync:core
 ```
   Le core est copié dans `src/core` (jamais dans `public/` : Vite refuse d'y importer du code) et chargé par `src/lib/tm.ts`.
-- Règles TModeler web : `TextField` / `BoolField` avec `.default(...)` ; nom de base = nom + version (`DB_VERSION` dans `NGomaCore.kt`, l'incrémenter repart d'une base vide).
+- Règles TModeler web : `TextField` / `BoolField` avec `.default(...)` ; nom de base = nom + version (`DB_VERSION` dans `NGomaCore.kt`, l'incrémenter repart d'une base vide). À incrémenter à chaque changement de modèle ; `src/lib/database.ts` efface alors les bases des versions précédentes.
 
 ## Intégration TModeler (F1-16)
 Les trois modules sont reliés aux modèles TModeler via le core Kotlin/Wasm :
-- **Comptes (`User`, `Session`)** : `AccountCore.kt` et `src/lib/accountBridge.ts` gèrent l'inscription, la connexion, la restauration de session et la gestion du profil dans TModeler (`DB_VERSION = 2`). *(Mode démo : les mots de passe ne sont pas encore vérifiés.)*
-- **Messagerie (`Conversation`, `ConversationMember`, `Message`, `MessageAttachment`)** : `MessagingCore.kt` gère les conversations, messages, pièces jointes, réactions, compteurs de non-lus et préférences de conversation. Les modifications et suppressions de messages sont limitées à leur auteur.
-- **Publications & Likes (`Post`, `PostLike`)** : `PostController.kt` exécute les opérations CRUD et le basculement des likes dans `TGate.data` / `TGate.main`, relié à l'écran `VideoFeed` via `src/lib/videoBridge.ts`.
+- **Comptes (`User`, `Session`)** : `AccountCore.kt` et `src/lib/accountBridge.ts` gèrent l'inscription, la connexion, la restauration de session et la gestion du profil dans TModeler (`DB_VERSION = 6`). L'identifiant est unique dans la base. Le mot de passe n'est jamais enregistré : `src/lib/password.ts` en calcule une empreinte (PBKDF2-SHA-256) avec un sel tiré au hasard pour chaque compte. `User` garde le sel (`passwordSalt`) et l'empreinte (`passwordHash`) ; à la connexion, on relit le sel, on recalcule l'empreinte et `AccountCore.kt` la compare. Web Crypto demande `https` ou `localhost`.
+- **Messagerie (`Conversation`, `ConversationMember`, `Message`, `MessageReaction`, `MessageAttachment`, `Media`)** : `MessagingCore.kt` gère les conversations, messages, pièces jointes, réactions, compteurs de non-lus et préférences de conversation. Les modifications et suppressions de messages sont limitées à leur auteur. Une réaction est une ligne de `MessageReaction`, une seule par personne, par message et par émoji : une personne peut garder plusieurs émojis différents. Dans un groupe, un membre peut partir (`LEFT`) et un administrateur peut en ajouter ou en retirer (`REMOVED`) ; `leftAt` garde la date, et revenir crée une nouvelle ligne. La liste des membres ne montre que les actifs (`ACTIVE`) ; les anciens passages restent dans la base.
+- **Publications & Likes (`Post`, `PostLike`, `Media`)** : `PostController.kt` exécute les opérations CRUD et le basculement des likes dans `TGate.data` / `TGate.main`, relié à l'écran `VideoFeed` via `src/lib/videoBridge.ts`.
 - **Commentaires (`Comment`, `CommentLike`)** : `CommentCore.kt` gère les commentaires, réponses et likes associés ; la suppression d'une publication nettoie ses likes et commentaires liés.
 - **Identité courante** : `src/lib/bridge.ts` expose `getCurrentUserId()` à partir de la session TModeler active au lieu de la constante mock `ME`.

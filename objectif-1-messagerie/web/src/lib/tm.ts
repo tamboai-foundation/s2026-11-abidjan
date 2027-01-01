@@ -1,15 +1,17 @@
 // Chargement du core Kotlin/Wasm (TModeler) et adaptateurs Promise pour les callbacks Kotlin.
 // Le core est construit par `npm run core:build` puis copié par `npm run sync:core` dans src/core.
-import { DB_NAME } from './config'
-import type { Conversation, Message, Post, PostComment } from './types'
+import { openDatabase } from './database'
+import type { Conversation, ConversationMember, Message, Post, PostComment } from './types'
 
 type NGomaCore = {
+  ngomaDbVersion(): number
   ngomaInit(dbName: string): boolean
   ngomaListPosts(cb: (json: string) => void): void
   ngomaPublishPost(caption: string, mediaUrl: string, mediaType: string, cb: (json: string) => void): void
   ngomaEditPost(postId: number, caption: string, cb: (json: string) => void): void
   ngomaRemovePost(postId: number, cb: (json: string) => void): void
   ngomaTogglePostLike(postId: number, cb: (json: string) => void): void
+  ngomaMediaIsUsed(path: string, cb: (json: string) => void): void
   ngomaCommentList(postId: number, cb: (json: string) => void): void
   ngomaCommentAdd(postId: number, text: string, parentId: number, cb: (json: string) => void): void
   ngomaCommentEdit(commentId: number, text: string, cb: (json: string) => void): void
@@ -38,6 +40,10 @@ type NGomaCore = {
     value: boolean,
     cb: (json: string) => void,
   ): void
+  ngomaMessagingListMembers(conversationId: number, cb: (json: string) => void): void
+  ngomaMessagingAddMember(conversationId: number, userId: number, cb: (json: string) => void): void
+  ngomaMessagingRemoveMember(conversationId: number, userId: number, cb: (json: string) => void): void
+  ngomaMessagingLeaveConversation(conversationId: number, cb: (json: string) => void): void
 }
 
 let core: NGomaCore | null = null
@@ -60,7 +66,7 @@ export async function startTModeler(): Promise<boolean> {
     if (!load) return false
     const mod = await load()
     const c = (mod.default ?? mod) as NGomaCore
-    if (!c.ngomaInit(DB_NAME)) return false
+    if (!openDatabase(c)) return false
     core = c
     readyListeners.forEach((l) => l())
     return true
@@ -113,6 +119,11 @@ export function removePostInCore(postId: number): Promise<Post[] | null> {
 
 export function togglePostLikeInCore(postId: number): Promise<Post[] | null> {
   return callJsonCore<Post[]>((c, cb) => c.ngomaTogglePostLike(postId, cb))
+}
+
+/** false : plus aucune publication ni aucun message ne montre ce fichier ; null : le core n'a pas répondu. */
+export function mediaIsUsedInCore(path: string): Promise<boolean | null> {
+  return callJsonCore<boolean>((c, cb) => c.ngomaMediaIsUsed(path, cb))
 }
 
 export function listCommentsFromCore(postId: number): Promise<PostComment[] | null> {
@@ -201,4 +212,20 @@ export function updateConversationPreferenceInCore(
   return callJsonCore<Conversation[]>((c, cb) =>
     c.ngomaMessagingUpdatePreference(conversationId, preference, value, cb),
   )
+}
+
+export function listMembersFromCore(conversationId: number): Promise<ConversationMember[] | null> {
+  return callJsonCore<ConversationMember[]>((c, cb) => c.ngomaMessagingListMembers(conversationId, cb))
+}
+
+export function addMemberInCore(conversationId: number, userId: number): Promise<ConversationMember[] | null> {
+  return callJsonCore<ConversationMember[]>((c, cb) => c.ngomaMessagingAddMember(conversationId, userId, cb))
+}
+
+export function removeMemberInCore(conversationId: number, userId: number): Promise<ConversationMember[] | null> {
+  return callJsonCore<ConversationMember[]>((c, cb) => c.ngomaMessagingRemoveMember(conversationId, userId, cb))
+}
+
+export function leaveConversationInCore(conversationId: number): Promise<Conversation[] | null> {
+  return callJsonCore<Conversation[]>((c, cb) => c.ngomaMessagingLeaveConversation(conversationId, cb))
 }

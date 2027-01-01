@@ -15,7 +15,7 @@ import kotlin.js.JsName
  */
 object NGomaCore {
     // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
-    const val DB_VERSION = 2
+    const val DB_VERSION = 6
 
     private var ready = false
 
@@ -28,6 +28,11 @@ object NGomaCore {
     }
 
 }
+
+/** Version de la base : l'interface s'en sert pour effacer les bases des versions précédentes. */
+@JsExport
+@JsName("ngomaDbVersion")
+fun ngomaDbVersion(): Int = NGomaCore.DB_VERSION
 
 @JsExport
 @JsName("ngomaInit")
@@ -45,15 +50,26 @@ fun ngomaInit(dbName: String): Boolean = try {
 @JsName("ngomaRestoreSession")
 fun ngomaRestoreSession(callback: (String) -> Unit) = AccountCore.restoreSession(callback)
 
+// passwordHash : l'empreinte calculée par accountBridge.ts, jamais le mot de passe saisi.
 @JsExport
 @JsName("ngomaRegister")
-fun ngomaRegister(name: String, identifier: String, password: String, callback: (String) -> Unit) =
-    AccountCore.register(name, identifier, callback)
+fun ngomaRegister(
+    name: String,
+    identifier: String,
+    passwordSalt: String,
+    passwordHash: String,
+    callback: (String) -> Unit,
+) = AccountCore.register(name, identifier, passwordSalt, passwordHash, callback)
+
+@JsExport
+@JsName("ngomaPasswordSalt")
+fun ngomaPasswordSalt(identifier: String, callback: (String) -> Unit) =
+    AccountCore.passwordSalt(identifier, callback)
 
 @JsExport
 @JsName("ngomaLogin")
-fun ngomaLogin(identifier: String, password: String, callback: (String) -> Unit) =
-    AccountCore.login(identifier, callback)
+fun ngomaLogin(identifier: String, passwordHash: String, callback: (String) -> Unit) =
+    AccountCore.login(identifier, passwordHash, callback)
 
 @JsExport
 @JsName("ngomaGetUsers")
@@ -103,6 +119,14 @@ fun ngomaRemovePost(postId: Double, cb: (String) -> Unit) =
 @JsName("ngomaTogglePostLike")
 fun ngomaTogglePostLike(postId: Double, cb: (String) -> Unit) =
     PostController.toggleLike(postId, cb)
+
+// =============================================================
+// MEDIA EXPORTS
+// =============================================================
+
+@JsExport
+@JsName("ngomaMediaIsUsed")
+fun ngomaMediaIsUsed(path: String, cb: (String) -> Unit) = MediaCore.isUsed(path, cb)
 
 // =============================================================
 // COMMENT EXPORTS
@@ -201,3 +225,23 @@ fun ngomaMessagingUpdatePreference(
     value: Boolean,
     callback: (String) -> Unit,
 ) = MessagingCore.updatePreference(conversationId, preference, value, callback)
+
+@JsExport
+@JsName("ngomaMessagingListMembers")
+fun ngomaMessagingListMembers(conversationId: Double, callback: (String) -> Unit) =
+    MessagingCore.listMembers(conversationId, callback)
+
+@JsExport
+@JsName("ngomaMessagingAddMember")
+fun ngomaMessagingAddMember(conversationId: Double, userId: Double, callback: (String) -> Unit) =
+    MessagingCore.addMember(conversationId, userId, callback)
+
+@JsExport
+@JsName("ngomaMessagingRemoveMember")
+fun ngomaMessagingRemoveMember(conversationId: Double, userId: Double, callback: (String) -> Unit) =
+    MessagingCore.removeMember(conversationId, userId, callback)
+
+@JsExport
+@JsName("ngomaMessagingLeaveConversation")
+fun ngomaMessagingLeaveConversation(conversationId: Double, callback: (String) -> Unit) =
+    MessagingCore.leaveConversation(conversationId, callback)

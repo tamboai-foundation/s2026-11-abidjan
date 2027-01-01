@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Conversation, Message, MessagingBridge } from '../lib/bridge'
+import type { FileAttachment } from '../lib/files'
+import { useMediaUrl } from '../lib/useMediaUrl'
 import { Avatar, hour, useBridge } from './Home'
+import MembersDialog from './MembersDialog'
 
 const EMOJIS = ['👍', '❤️', '😂', '😮']
 
@@ -11,6 +14,7 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
   const [editing, setEditing] = useState<Message | null>(null)
   const [menuFor, setMenuFor] = useState<number | null>(null)
   const [headerMenu, setHeaderMenu] = useState(false)
+  const [showMembers, setShowMembers] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -29,10 +33,19 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
     setEditing(null)
   }
 
+  function leave() {
+    setHeaderMenu(false)
+    if (!window.confirm('Quitter ce groupe ? Vous ne verrez plus ses messages.')) return
+    bridge.leave(conv.id).catch(() => window.alert('Impossible de quitter le groupe. Réessayez.'))
+  }
+
   const banner = editing ? 'Modification du message' : replyTo ? `Réponse à : ${replyTo.text}` : null
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full flex flex-col relative">
+      {showMembers && (
+        <MembersDialog conv={conv} bridge={bridge} currentUserId={currentUserId} onClose={() => setShowMembers(false)} />
+      )}
       <header className="flex items-center gap-3 bg-white border-b border-hairline px-4 py-2.5 relative">
         <Avatar name={conv.title} size={40} />
         <h2 className="font-bold text-[17px] flex-1">{conv.title}</h2>
@@ -48,6 +61,12 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
             <MenuItem onClick={() => { bridge.setArchived(conv.id, !conv.archived); setHeaderMenu(false) }}>
               {conv.archived ? 'Désarchiver' : 'Archiver'}
             </MenuItem>
+            {conv.group && (
+              <>
+                <MenuItem onClick={() => { setShowMembers(true); setHeaderMenu(false) }}>Membres</MenuItem>
+                <MenuItem onClick={leave}>Quitter le groupe</MenuItem>
+              </>
+            )}
           </div>
         )}
       </header>
@@ -75,25 +94,19 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
                   )}
                   <p className="text-[11px] opacity-65 text-right">{hour(m.time)}{m.edited ? ' · modifié' : ''}</p>
                 </button>
-                {!m.deleted && m.attachment?.url && (
-                  <a
-                    href={m.attachment.url}
-                    download={m.attachment.name}
-                    className="text-xs text-secondary underline mt-1"
-                  >
-                    Télécharger la pièce jointe
-                  </a>
-                )}
+                {!m.deleted && m.attachment?.url && <AttachmentLink attachment={m.attachment} />}
                 {Object.keys(m.reactions).length > 0 && (
                   <span className="mt-0.5 bg-muted rounded-full px-2 py-0.5 text-xs">
-                    {Object.entries(m.reactions).map(([e, n]) => `${e} ${n}`).join('  ')}
+                    {Object.entries(m.reactions).map(([e, n]) => (
+                      <span key={e} className={`mx-0.5 ${m.myReactions.includes(e) ? 'font-bold text-brand' : ''}`}>{e} {n}</span>
+                    ))}
                   </span>
                 )}
                 {menuFor === m.id && (
                   <div className={`absolute z-10 top-full mt-1 ${mine ? 'right-0' : 'left-0'} bg-white rounded-xl shadow-lg border border-hairline py-1 w-48 text-sm`}>
                     <div className="flex px-2">
                       {EMOJIS.map((e) => (
-                        <button key={e} className="flex-1 py-1" onClick={() => { bridge.react(m.id, e); setMenuFor(null) }}>{e}</button>
+                        <button key={e} className={`flex-1 py-1 rounded-lg ${m.myReactions.includes(e) ? 'bg-brand-50' : ''}`} onClick={() => { bridge.react(m.id, e); setMenuFor(null) }}>{e}</button>
                       ))}
                     </div>
                     <MenuItem onClick={() => { setReplyTo(m); setEditing(null); setMenuFor(null) }}>Répondre</MenuItem>
@@ -142,6 +155,17 @@ export default function ConversationView({ conv, bridge, currentUserId }: { conv
         </button>
       </footer>
     </div>
+  )
+}
+
+function AttachmentLink({ attachment }: { attachment: FileAttachment }) {
+  const url = useMediaUrl(attachment.url)
+  if (url === undefined) return null
+  if (url === null) return <span className="text-xs text-secondary mt-1">Fichier indisponible sur cet appareil</span>
+  return (
+    <a href={url} download={attachment.name} className="text-xs text-secondary underline mt-1">
+      Télécharger la pièce jointe
+    </a>
   )
 }
 

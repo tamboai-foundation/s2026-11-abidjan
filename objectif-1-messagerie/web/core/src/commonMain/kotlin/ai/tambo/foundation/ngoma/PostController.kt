@@ -2,9 +2,9 @@ package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.models.Comment
 import ai.tambo.foundation.ngoma.models.CommentLike
+import ai.tambo.foundation.ngoma.models.MediaType
 import ai.tambo.foundation.ngoma.models.Post
 import ai.tambo.foundation.ngoma.models.PostLike
-import ai.tambo.foundation.ngoma.models.PostMediaType
 import ai.tambo.foundation.ngoma.account.AccountCore
 import ai.tambo.tmodeler.ms.ext.all
 import ai.tambo.tmodeler.ms.ext.delete
@@ -57,17 +57,16 @@ object PostController {
             val trimmedUrl = mediaUrl.trim()
             val cleanCaption = caption.trim()
             val author = AccountCore.currentUser()
+            val mediaAccepted = trimmedUrl.isEmpty() || MediaCore.isValid(trimmedUrl)
 
-            if (author != null && (cleanCaption.isNotEmpty() || trimmedUrl.isNotEmpty())) {
+            if (author != null && mediaAccepted && (cleanCaption.isNotEmpty() || trimmedUrl.isNotEmpty())) {
                 val post = Post()
                 post.author_ = author
                 post.caption_ = cleanCaption
                 if (trimmedUrl.isNotEmpty()) {
-                    post.mediaUrl_ = trimmedUrl
-                }
-                when (mediaType.lowercase()) {
-                    "image" -> post.mediaType_ = PostMediaType.IMAGE
-                    "video" -> post.mediaType_ = PostMediaType.VIDEO
+                    // Le Media est enregistré avant la publication qui le montre.
+                    val type = if (mediaType.lowercase() == "image") MediaType.IMAGE else MediaType.VIDEO
+                    post.media_ = MediaCore.findOrCreate(trimmedUrl, type)
                 }
                 post.time_ = Clock.System.now().toLocalDateTime(TimeZone.UTC)
                 post.edited_ = false
@@ -122,7 +121,9 @@ object PostController {
                     Comment.tms.delete(true, comments)
                 }
 
+                val media = runCatching { post.media_ }.getOrNull()
                 Post.tms.delete(true, post)
+                if (media != null) MediaCore.deleteIfUnused(media)
             }
             val payload = encodePosts()
             TGate.main { cb(payload) }
@@ -167,18 +168,13 @@ object PostController {
         val dtos = Post.tms.all()
             .map { post ->
                 val timeMs = post.time_.toInstant(TimeZone.UTC).toEpochMilliseconds().toDouble()
-                val url = runCatching { post.mediaUrl_ }.getOrNull().orEmpty()
-                val type = if (url.isNotEmpty()) {
-                    runCatching { post.mediaType_ }.getOrNull()?.name?.lowercase()
-                } else {
-                    null
-                }
+                val media = runCatching { post.media_ }.getOrNull()
                 PostDto(
                     id = post._id_.toDouble(),
                     authorId = post.author_._id_.toDouble(),
                     caption = post.caption_,
-                    mediaUrl = url,
-                    mediaType = type,
+                    mediaUrl = media?.file_?.path().orEmpty(),
+                    mediaType = media?.type_?.name?.lowercase(),
                     time = timeMs,
                     edited = post.edited_,
                     likes = likesByPostId[post._id_].orEmpty(),

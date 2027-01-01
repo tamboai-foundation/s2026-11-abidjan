@@ -1,18 +1,22 @@
 import {
+  addMemberInCore,
   createConversationInCore,
   deleteMessageInCore,
   editMessageInCore,
   isTModelerReady,
+  leaveConversationInCore,
   listConversationsFromCore,
+  listMembersFromCore,
   listMessagesFromCore,
   markConversationReadInCore,
   onTModelerReady,
   reactToMessageInCore,
+  removeMemberInCore,
   sendMessageInCore,
   updateConversationPreferenceInCore,
 } from './tm'
-import type { AccountBridge, Conversation, Message, MessagingBridge } from './types'
-import { fileToDataUrl } from './files'
+import type { AccountBridge, Conversation, ConversationMember, Message, MessagingBridge } from './types'
+import { deleteUnusedMedia, saveMedia } from './files'
 
 type AccountSession = Pick<AccountBridge, 'getCurrentUserId' | 'subscribe'>
 
@@ -122,6 +126,14 @@ export class MessagingBridgeTModeler implements MessagingBridge {
     return null
   }
 
+  private findMessage(messageId: number): Message | undefined {
+    for (const messages of this.messagesCache.values()) {
+      const found = messages.find((message) => message.id === messageId)
+      if (found) return found
+    }
+    return undefined
+  }
+
   private applyMessageResult(messages: Message[] | null, fallbackConversationId: number | null) {
     if (messages === null) return
     const conversationId = messages[0]?.conversationId ?? fallbackConversationId
@@ -159,7 +171,7 @@ export class MessagingBridgeTModeler implements MessagingBridge {
       const attachment = options?.attachment
         ? {
             name: options.attachment.name,
-            url: await fileToDataUrl(options.attachment),
+            url: await saveMedia(options.attachment),
             type: options.attachment.type,
             size: options.attachment.size,
           }
@@ -168,6 +180,8 @@ export class MessagingBridgeTModeler implements MessagingBridge {
         replyToId: options?.replyToId,
         attachment,
       })
+      // Message refusé : son fichier ne servira à personne.
+      if (messages === null && attachment) await deleteUnusedMedia(attachment.url)
       this.applyMessageResult(messages, conversationId)
     }
     void send().catch((error) => console.error('Could not send the message:', error))
@@ -184,9 +198,14 @@ export class MessagingBridgeTModeler implements MessagingBridge {
   remove(messageId: number): void {
     if (!isTModelerReady()) return
     const conversationId = this.findConversationIdForMessage(messageId)
-    void deleteMessageInCore(messageId).then((messages) => {
+    const attachment = this.findMessage(messageId)?.attachment
+    const remove = async () => {
+      const messages = await deleteMessageInCore(messageId)
       this.applyMessageResult(messages, conversationId)
-    })
+      const deleted = messages?.some((message) => message.id === messageId && message.deleted)
+      if (attachment && deleted) await deleteUnusedMedia(attachment.url)
+    }
+    void remove().catch((error) => console.error('Could not remove the message:', error))
   }
 
   react(messageId: number, emoji: string): void {
@@ -234,5 +253,31 @@ export class MessagingBridgeTModeler implements MessagingBridge {
     await this.refreshConversations()
     await this.refreshMessages(conversationId)
     return conversationId
+  }
+
+  async members(conversationId: number): Promise<ConversationMember[]> {
+    const members = await listMembersFromCore(conversationId)
+    if (members === null) throw new Error('MEMBERS_LOAD_FAILED')
+    return members
+  }
+
+  async addMember(conversationId: number, userId: number): Promise<ConversationMember[]> {
+    const members = await addMemberInCore(conversationId, userId)
+    if (members === null) throw new Error('MEMBER_ADD_FAILED')
+    return members
+  }
+
+  async removeMember(conversationId: number, userId: number): Promise<ConversationMember[]> {
+    const members = await removeMemberInCore(conversationId, userId)
+    if (members === null) throw new Error('MEMBER_REMOVE_FAILED')
+    return members
+  }
+
+  async leave(conversationId: number): Promise<void> {
+    const conversations = await leaveConversationInCore(conversationId)
+    if (conversations === null) throw new Error('CONVERSATION_LEAVE_FAILED')
+    this.messagesCache.delete(conversationId)
+    this.loadedConversationIds.delete(conversationId)
+    this.applyConversations(conversations)
   }
 }

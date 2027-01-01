@@ -125,26 +125,56 @@ object AccountCore {
         }
     }
 
+    /** Une seule écriture par identifiant : « Awa@Test.ci » et « awa@test.ci » sont le même compte. */
+    private fun normalizeIdentifier(value: String): String =
+        value.filterNot { it.isWhitespace() }.lowercase()
+
+    // Une empreinte PBKDF2-SHA-256 écrite en hexadécimal : 64 caractères.
+    private val fingerprintFormat = Regex("[0-9a-f]{64}")
+
+    // Un sel tiré par crypto.randomUUID() : 36 caractères.
+    private val saltFormat = Regex("[0-9a-f-]{36}")
+
+    /** Compare sans s'arrêter à la première différence, pour que la durée ne donne aucun indice. */
+    private fun sameFingerprint(a: String, b: String): Boolean {
+        if (a.length != b.length) return false
+        var difference = 0
+        for (i in a.indices) difference = difference or (a[i].code xor b[i].code)
+        return difference == 0
+    }
+
+    context(TmsScope)
+    private fun identifierTaken(cleanIdentifier: String): Boolean =
+        User.tms.all().any { it.identifier_ == cleanIdentifier }
+
+    /**
+     * Inscription. Le sel du compte et l'empreinte du mot de passe arrivent ici, et sont enregistrés
+     * ensemble ; un mot de passe en clair est refusé.
+     */
     fun register(
         name: String,
         identifier: String,
+        passwordSalt: String,
+        passwordFingerprint: String,
         callback: (String) -> Unit
     ) {
         TGate.data {
             try {
                 val cleanName = name.trim()
-                val cleanIdentifier = identifier.trim()
+                val cleanIdentifier = normalizeIdentifier(identifier)
 
                 if (cleanName.isBlank() || cleanIdentifier.isBlank()) {
                     respond(callback, errorJson("INVALID_ACCOUNT_DATA"))
                     return@data
                 }
 
-                val existing = User.tms.all().any {
-                    it.identifier_.equals(cleanIdentifier, ignoreCase = true)
+                if (!saltFormat.matches(passwordSalt) || !fingerprintFormat.matches(passwordFingerprint)) {
+                    respond(callback, errorJson("INVALID_PASSWORD"))
+                    return@data
                 }
 
-                if (existing) {
+                // Première barrière : un message clair, avant d'écrire.
+                if (identifierTaken(cleanIdentifier)) {
                     respond(callback, errorJson("IDENTIFIER_ALREADY_EXISTS"))
                     return@data
                 }
@@ -152,11 +182,21 @@ object AccountCore {
                 val user = User()
                 user.name_ = cleanName
                 user.identifier_ = cleanIdentifier
+                user.passwordSalt_ = passwordSalt
+                user.passwordHash_ = passwordFingerprint
                 user.bio_ = ""
                 user.joinedAt_ = Clock.System.now()
                     .toLocalDateTime(TimeZone.currentSystemDefault())
 
-                User.tms.save(user)
+                // Seconde barrière : unique() refuse la ligne si un autre compte
+                // a pris l'identifiant entre la vérification et l'écriture.
+                try {
+                    User.tms.save(user)
+                } catch (failure: Throwable) {
+                    if (!identifierTaken(cleanIdentifier)) throw failure
+                    respond(callback, errorJson("IDENTIFIER_ALREADY_EXISTS"))
+                    return@data
+                }
                 saveSession(user)
 
                 respond(callback, userJson(user))
@@ -166,22 +206,41 @@ object AccountCore {
         }
     }
 
+    /**
+     * Le sel enregistré à l'inscription, pour recalculer l'empreinte à la connexion.
+     * Sel vide si aucun compte n'a cet identifiant : login() refusera ensuite, comme pour un mauvais mot de passe.
+     */
+    fun passwordSalt(identifier: String, callback: (String) -> Unit) {
+        TGate.data {
+            try {
+                val cleanIdentifier = normalizeIdentifier(identifier)
+                val user = User.tms.all().firstOrNull { it.identifier_ == cleanIdentifier }
+                respond(callback, """{"salt":"${escapeJson(user?.passwordSalt_ ?: "")}"}""")
+            } catch (_: Throwable) {
+                respond(callback, errorJson("LOGIN_FAILED"))
+            }
+        }
+    }
+
+    /**
+     * Connexion par identifiant et mot de passe. Le nom affiché et le numéro interne n'ouvrent plus
+     * de compte. La réponse est la même pour un compte inconnu et pour un mauvais mot de passe.
+     */
     fun login(
         identifier: String,
+        passwordFingerprint: String,
         callback: (String) -> Unit
     ) {
         TGate.data {
             try {
-                val cleanIdentifier = identifier.trim()
+                val cleanIdentifier = normalizeIdentifier(identifier)
 
                 val user = User.tms.all().firstOrNull {
-                    it.identifier_.equals(cleanIdentifier, ignoreCase = true) ||
-                    it.name_.equals(cleanIdentifier, ignoreCase = true) ||
-                    it._id_.toString() == cleanIdentifier
+                    it.identifier_ == cleanIdentifier
                 }
 
-                if (user == null) {
-                    respond(callback, errorJson("ACCOUNT_NOT_FOUND"))
+                if (user == null || !sameFingerprint(user.passwordHash_, passwordFingerprint)) {
+                    respond(callback, errorJson("INVALID_CREDENTIALS"))
                     return@data
                 }
 

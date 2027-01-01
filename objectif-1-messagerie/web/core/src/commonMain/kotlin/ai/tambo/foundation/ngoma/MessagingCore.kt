@@ -3,9 +3,11 @@ package ai.tambo.foundation.ngoma
 import ai.tambo.foundation.ngoma.models.Conversation
 import ai.tambo.foundation.ngoma.models.ConversationMember
 import ai.tambo.foundation.ngoma.models.ConversationType
+import ai.tambo.foundation.ngoma.models.MemberRole
 import ai.tambo.foundation.ngoma.models.MembershipStatus
 import ai.tambo.foundation.ngoma.models.Message
 import ai.tambo.foundation.ngoma.models.MessageAttachment
+import ai.tambo.foundation.ngoma.models.MessageReaction
 import ai.tambo.foundation.ngoma.models.Session
 import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.tmodeler.ms.ext.all
@@ -18,14 +20,9 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /** TModeler operations for conversations, messages and their attachments. */
 object MessagingCore {
@@ -53,7 +50,11 @@ object MessagingCore {
         }
 
     context(TmsScope)
-    private fun ensureMember(conversation: Conversation, user: User): ConversationMember {
+    private fun ensureMember(
+        conversation: Conversation,
+        user: User,
+        role: MemberRole = MemberRole.MEMBER,
+    ): ConversationMember {
         val existing = ConversationMember.tms.all().firstOrNull {
             it.conversation_._id_ == conversation._id_ &&
                 it.user_._id_ == user._id_ &&
@@ -66,10 +67,51 @@ object MessagingCore {
         member.conversation_ = conversation
         member.user_ = user
         member.joinedAt_ = Clock.System.now().toLocalDateTime(TimeZone.UTC)
+        member.role_ = role
         member.status_ = MembershipStatus.ACTIVE
         ConversationMember.tms.save(member)
         return member
     }
+
+    context(TmsScope)
+    private fun activeMembers(conversationId: Long): List<ConversationMember> =
+        ConversationMember.tms.all().filter {
+            it.conversation_._id_ == conversationId && it.status_ == MembershipStatus.ACTIVE
+        }
+
+    /** Le groupe, s'il existe et si la personne connectée en est membre active. */
+    context(TmsScope)
+    private fun requireGroup(conversationId: Long, user: User): Pair<Conversation, ConversationMember> {
+        val member = activeMember(conversationId, user._id_) ?: throw OperationFailure("FORBIDDEN")
+        val conversation = Conversation.tms.get(conversationId)
+            ?: throw OperationFailure("CONVERSATION_NOT_FOUND")
+        if (conversation.type_ != ConversationType.GROUP) throw OperationFailure("NOT_A_GROUP")
+        return conversation to member
+    }
+
+    /** Termine un passage : l'état dit comment (LEFT ou REMOVED), leftAt dit quand. */
+    context(TmsScope)
+    private fun closeMembership(member: ConversationMember, status: MembershipStatus) {
+        member.status_ = status
+        member.leftAt_ = Clock.System.now().toLocalDateTime(TimeZone.UTC)
+        member.unreadCount_ = 0
+        ConversationMember.tms.save(member)
+    }
+
+    /** La liste des membres : seulement les actifs. Les passages LEFT et REMOVED restent dans la base. */
+    context(TmsScope)
+    private fun encodeMembers(conversationId: Long): String =
+        buildJsonArray {
+            activeMembers(conversationId).sortedBy { it._id_ }.forEach { member ->
+                add(
+                    buildJsonObject {
+                        put("userId", JsonPrimitive(member.user_._id_.toDouble()))
+                        put("name", JsonPrimitive(member.user_.name_))
+                        put("admin", JsonPrimitive(member.role_ == MemberRole.ADMIN))
+                    },
+                )
+            }
+        }.toString()
 
     context(TmsScope)
     private fun encodeConversations(user: User): String {
@@ -112,21 +154,21 @@ object MessagingCore {
                         put("pinned", JsonPrimitive(member.isPinned_))
                         put("muted", JsonPrimitive(member.isMuted_))
                         put("archived", JsonPrimitive(member.isArchived_))
+                        put("group", JsonPrimitive(conversation.type_ == ConversationType.GROUP))
+                        put("admin", JsonPrimitive(member.role_ == MemberRole.ADMIN))
                     },
                 )
             }
         }.toString()
     }
 
-    private fun messageReactions(message: Message): JsonObject =
-        runCatching { message.reactions_.jsonObject }.getOrDefault(JsonObject(emptyMap()))
-
     context(TmsScope)
-    private fun encodeMessages(conversationId: Long): String {
+    private fun encodeMessages(conversationId: Long, user: User): String {
         val messages = Message.tms.all()
             .filter { it.conversation_._id_ == conversationId }
             .sortedBy { it.time_.toInstant(TimeZone.UTC).toEpochMilliseconds() }
         val attachments = MessageAttachment.tms.all()
+        val reactionsByMessage = MessageReaction.tms.all().groupBy { it.message_._id_ }
 
         return buildJsonArray {
             messages.forEach { message ->
@@ -134,7 +176,8 @@ object MessagingCore {
                     it.message_._id_ == message._id_
                 }
                 val replyTo = runCatching { message.replyTo_ }.getOrNull()
-                val reactions: JsonElement = messageReactions(message)
+                val reactions = reactionsByMessage[message._id_].orEmpty()
+                val myReactions = reactions.filter { it.user_._id_ == user._id_ }
 
                 add(
                     buildJsonObject {
@@ -157,14 +200,26 @@ object MessagingCore {
                             put(
                                 "attachment",
                                 buildJsonObject {
+                                    val path = runCatching { attachment.media_.file_.path() }.getOrDefault("")
                                     put("name", JsonPrimitive(attachment.fileName_))
-                                    put("url", JsonPrimitive(attachment.fileUrl_))
+                                    put("url", JsonPrimitive(path))
                                     put("type", JsonPrimitive(attachment.fileType_))
                                     put("size", JsonPrimitive(attachment.fileSize_))
                                 },
                             )
                         }
-                        put("reactions", reactions)
+                        put(
+                            "reactions",
+                            buildJsonObject {
+                                reactions.groupBy { it.emoji_ }.forEach { (emoji, rows) ->
+                                    put(emoji, JsonPrimitive(rows.size))
+                                }
+                            },
+                        )
+                        put(
+                            "myReactions",
+                            buildJsonArray { myReactions.forEach { add(JsonPrimitive(it.emoji_)) } },
+                        )
                     },
                 )
             }
@@ -201,7 +256,7 @@ object MessagingCore {
                 if (activeMember(id, user._id_) == null) {
                     throw OperationFailure("FORBIDDEN")
                 }
-                encodeMessages(id)
+                encodeMessages(id, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGES_LOAD_FAILED")
             }
@@ -263,7 +318,12 @@ object MessagingCore {
                     created
                 }
 
-                ensureMember(conversation, user)
+                // La personne qui crée un groupe l'administre ; un tête-à-tête n'a pas d'administrateur.
+                ensureMember(
+                    conversation,
+                    user,
+                    if (participant == null) MemberRole.ADMIN else MemberRole.MEMBER,
+                )
                 if (participant != null) ensureMember(conversation, participant)
                 conversation._id_.toDouble().toString()
             } catch (failure: Throwable) {
@@ -294,6 +354,9 @@ object MessagingCore {
                 if (cleanText.isEmpty() && cleanAttachment.isEmpty()) {
                     throw OperationFailure("EMPTY_MESSAGE")
                 }
+                if (cleanAttachment.isNotEmpty() && !MediaCore.isValid(attachmentUrl)) {
+                    throw OperationFailure("INVALID_ATTACHMENT")
+                }
 
                 if (replyToId != 0.0 && localId(replyToId) == null) {
                     throw OperationFailure("INVALID_REPLY")
@@ -313,16 +376,17 @@ object MessagingCore {
                 message.text_ = cleanText
                 message.time_ = now
                 if (reply != null) message.replyTo_ = reply
-                message.reactions_ = JsonObject(emptyMap())
                 message.edited_ = false
                 message.deleted_ = false
                 Message.tms.save(message)
 
                 if (cleanAttachment.isNotEmpty()) {
+                    // Le Media est enregistré avant la pièce jointe qui le montre.
+                    val media = MediaCore.findOrCreate(attachmentUrl, MediaCore.typeOf(attachmentType))
                     val attachment = MessageAttachment()
                     attachment.message_ = message
                     attachment.fileName_ = cleanAttachment
-                    attachment.fileUrl_ = attachmentUrl
+                    attachment.media_ = media
                     attachment.fileType_ = attachmentType
                     attachment.fileSize_ = attachmentSize
                         .takeIf { it.isFinite() && it >= 0.0 && it <= Int.MAX_VALUE.toDouble() }
@@ -342,7 +406,7 @@ object MessagingCore {
                     }
                 }
 
-                encodeMessages(id)
+                encodeMessages(id, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_SEND_FAILED")
             }
@@ -356,13 +420,16 @@ object MessagingCore {
                 val id = localId(messageId) ?: throw OperationFailure("INVALID_MESSAGE_ID")
                 val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
                 val message = Message.tms.get(id) ?: throw OperationFailure("MESSAGE_NOT_FOUND")
+                if (activeMember(message.conversation_._id_, user._id_) == null) {
+                    throw OperationFailure("FORBIDDEN")
+                }
                 val cleanText = text.trim()
                 if (!message.deleted_ && message.author_._id_ == user._id_ && cleanText.isNotEmpty()) {
                     message.text_ = cleanText
                     message.edited_ = true
                     Message.tms.save(message)
                 }
-                encodeMessages(message.conversation_._id_)
+                encodeMessages(message.conversation_._id_, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_EDIT_FAILED")
             }
@@ -376,16 +443,27 @@ object MessagingCore {
                 val id = localId(messageId) ?: throw OperationFailure("INVALID_MESSAGE_ID")
                 val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
                 val message = Message.tms.get(id) ?: throw OperationFailure("MESSAGE_NOT_FOUND")
+                if (activeMember(message.conversation_._id_, user._id_) == null) {
+                    throw OperationFailure("FORBIDDEN")
+                }
                 if (!message.deleted_ && message.author_._id_ == user._id_) {
                     val attachments = MessageAttachment.tms.all().filter {
                         it.message_._id_ == message._id_
                     }
-                    if (attachments.isNotEmpty()) MessageAttachment.tms.delete(true, attachments)
+                    if (attachments.isNotEmpty()) {
+                        val medias = attachments.mapNotNull { runCatching { it.media_ }.getOrNull() }
+                        MessageAttachment.tms.delete(true, attachments)
+                        medias.forEach { MediaCore.deleteIfUnused(it) }
+                    }
+                    val reactions = MessageReaction.tms.all().filter {
+                        it.message_._id_ == message._id_
+                    }
+                    if (reactions.isNotEmpty()) MessageReaction.tms.delete(true, reactions)
                     message.text_ = ""
                     message.deleted_ = true
                     Message.tms.save(message)
                 }
-                encodeMessages(message.conversation_._id_)
+                encodeMessages(message.conversation_._id_, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_DELETE_FAILED")
             }
@@ -393,6 +471,10 @@ object MessagingCore {
         }
     }
 
+    /**
+     * Le même émoji cliqué de nouveau supprime sa ligne ; un autre émoji ajoute une ligne et garde les précédentes.
+     * Le message lui-même n'est jamais réécrit.
+     */
     fun react(messageId: Double, emoji: String, callback: (String) -> Unit) {
         TGate.data {
             val payload = try {
@@ -405,15 +487,99 @@ object MessagingCore {
 
                 val cleanEmoji = emoji.trim()
                 if (!message.deleted_ && cleanEmoji.isNotEmpty()) {
-                    val reactions = messageReactions(message).toMutableMap()
-                    val count = reactions[cleanEmoji]?.jsonPrimitive?.intOrNull ?: 0
-                    reactions[cleanEmoji] = JsonPrimitive(count + 1)
-                    message.reactions_ = JsonObject(reactions)
-                    Message.tms.save(message)
+                    val key = MessageReaction.keyOf(message._id_, user._id_, cleanEmoji)
+                    val existing = MessageReaction.tms.all().firstOrNull { it.reactionKey_ == key }
+                    if (existing != null) {
+                        MessageReaction.tms.delete(true, listOf(existing))
+                    } else {
+                        val reaction = MessageReaction()
+                        reaction.message_ = message
+                        reaction.user_ = user
+                        reaction.reactionKey_ = key
+                        reaction.emoji_ = cleanEmoji
+                        reaction.time_ = Clock.System.now().toLocalDateTime(TimeZone.UTC)
+                        MessageReaction.tms.save(reaction)
+                    }
                 }
-                encodeMessages(message.conversation_._id_)
+                encodeMessages(message.conversation_._id_, user)
             } catch (failure: Throwable) {
                 failurePayload(failure, "MESSAGE_REACTION_FAILED")
+            }
+            deliver(callback, payload)
+        }
+    }
+
+    fun listMembers(conversationId: Double, callback: (String) -> Unit) {
+        TGate.data {
+            val payload = try {
+                val id = localId(conversationId) ?: throw OperationFailure("INVALID_CONVERSATION_ID")
+                val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
+                requireGroup(id, user)
+                encodeMembers(id)
+            } catch (failure: Throwable) {
+                failurePayload(failure, "MEMBERS_LOAD_FAILED")
+            }
+            deliver(callback, payload)
+        }
+    }
+
+    /** Un administrateur ajoute quelqu'un. S'il était parti ou retiré, un nouveau passage commence. */
+    fun addMember(conversationId: Double, userId: Double, callback: (String) -> Unit) {
+        TGate.data {
+            val payload = try {
+                val id = localId(conversationId) ?: throw OperationFailure("INVALID_CONVERSATION_ID")
+                val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
+                val (conversation, me) = requireGroup(id, user)
+                if (me.role_ != MemberRole.ADMIN) throw OperationFailure("FORBIDDEN")
+                val newUserId = localId(userId) ?: throw OperationFailure("INVALID_USER_ID")
+                val newUser = User.tms.get(newUserId) ?: throw OperationFailure("USER_NOT_FOUND")
+                ensureMember(conversation, newUser)
+                encodeMembers(id)
+            } catch (failure: Throwable) {
+                failurePayload(failure, "MEMBER_ADD_FAILED")
+            }
+            deliver(callback, payload)
+        }
+    }
+
+    /** ACTIVE vers REMOVED : un administrateur retire quelqu'un d'autre que lui-même. */
+    fun removeMember(conversationId: Double, userId: Double, callback: (String) -> Unit) {
+        TGate.data {
+            val payload = try {
+                val id = localId(conversationId) ?: throw OperationFailure("INVALID_CONVERSATION_ID")
+                val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
+                val (_, me) = requireGroup(id, user)
+                if (me.role_ != MemberRole.ADMIN) throw OperationFailure("FORBIDDEN")
+                val targetId = localId(userId) ?: throw OperationFailure("INVALID_USER_ID")
+                if (targetId == user._id_) throw OperationFailure("USE_LEAVE_INSTEAD")
+                val target = activeMember(id, targetId) ?: throw OperationFailure("NOT_A_MEMBER")
+                closeMembership(target, MembershipStatus.REMOVED)
+                encodeMembers(id)
+            } catch (failure: Throwable) {
+                failurePayload(failure, "MEMBER_REMOVE_FAILED")
+            }
+            deliver(callback, payload)
+        }
+    }
+
+    /** ACTIVE vers LEFT. Si le dernier administrateur part, le membre le plus ancien prend le relais. */
+    fun leaveConversation(conversationId: Double, callback: (String) -> Unit) {
+        TGate.data {
+            val payload = try {
+                val id = localId(conversationId) ?: throw OperationFailure("INVALID_CONVERSATION_ID")
+                val user = currentUser() ?: throw OperationFailure("UNAUTHENTICATED")
+                val (_, me) = requireGroup(id, user)
+                closeMembership(me, MembershipStatus.LEFT)
+
+                val remaining = activeMembers(id)
+                if (remaining.isNotEmpty() && remaining.none { it.role_ == MemberRole.ADMIN }) {
+                    val next = remaining.minBy { it._id_ }
+                    next.role_ = MemberRole.ADMIN
+                    ConversationMember.tms.save(next)
+                }
+                encodeConversations(user)
+            } catch (failure: Throwable) {
+                failurePayload(failure, "CONVERSATION_LEAVE_FAILED")
             }
             deliver(callback, payload)
         }

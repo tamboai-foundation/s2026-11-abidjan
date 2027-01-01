@@ -21,8 +21,10 @@ export default function Auth({ onDone }: { onDone: (u: User) => void }) {
       onDone(u)
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : ''
-      if (message === 'ACCOUNT_NOT_FOUND') {
-        setError('Compte introuvable. Vérifiez l’identifiant ou créez un compte.')
+      if (message === 'INVALID_CREDENTIALS') {
+        setError('Identifiant ou mot de passe incorrect.')
+      } else if (message === 'WEAK_PASSWORD') {
+        setError('Le mot de passe doit contenir au moins 8 caractères.')
       } else if (message === 'IDENTIFIER_ALREADY_EXISTS') {
         setError('Cet identifiant est déjà utilisé.')
       } else if (message === 'INVALID_ACCOUNT_DATA') {
@@ -53,7 +55,7 @@ export default function Auth({ onDone }: { onDone: (u: User) => void }) {
         <button type="button" className="text-sm text-brand font-medium" onClick={() => setRegister(!register)}>
           {register ? "J'ai déjà un compte" : 'Créer un compte'}
         </button>
-        <p className="text-xs text-secondary/70">Mode démo : le mot de passe n’est pas vérifié.</p>
+        {register && <p className="text-xs text-secondary/70">Mot de passe : 8 caractères minimum.</p>}
       </form>
     </div>
   )

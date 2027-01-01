@@ -15,12 +15,17 @@ enum class MemberRole {
     ADMIN
 }
 
+/**
+ * ACTIVE : la personne lit et écrit dans la conversation.
+ * LEFT : elle est partie d'elle-même. REMOVED : un administrateur l'a retirée.
+ */
 enum class MembershipStatus {
     ACTIVE,
     LEFT,
     REMOVED
 }
 
+/** Un passage dans une conversation. Quelqu'un qui part puis revient a deux lignes : l'historique reste. */
 class ConversationMember : TModel<ConversationMember>() {
 
     var conversation = ModelField(Conversation::class)

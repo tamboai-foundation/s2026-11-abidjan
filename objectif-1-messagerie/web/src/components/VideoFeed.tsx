@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { accountBridge, getCurrentUserId, videoBridge, type Post, type PostComment } from '../lib/bridge'
+import { useMediaUrl } from '../lib/useMediaUrl'
 import { Avatar, useBridge } from './Home'
 
 const GRADIENTS = [
@@ -23,17 +24,25 @@ const authorName = (id: number) => accountBridge.user(id)?.name ?? 'Utilisateur'
 /** Photo ou vidéo de la publication ; sans média (légende seule), une carte colorée avec la légende. */
 function PostMedia({ post, active }: { post: Post; active: boolean }) {
   const ref = useRef<HTMLVideoElement>(null)
+  const url = useMediaUrl(post.mediaUrl)
   useEffect(() => {
     const v = ref.current
     if (!v) return
     if (active) void v.play().catch(() => undefined)
     else v.pause()
-  }, [active])
-  if (post.mediaUrl && post.mediaType === 'image') {
-    return <img src={post.mediaUrl} alt="" className="absolute inset-0 w-full h-full object-contain bg-black" />
+  }, [active, url])
+  if (post.mediaUrl && !url) {
+    return (
+      <div className="absolute inset-0 bg-black flex items-center justify-center text-white/70 text-sm">
+        {url === null ? 'Fichier indisponible sur cet appareil' : 'Chargement…'}
+      </div>
+    )
   }
-  if (post.mediaUrl) {
-    return <video ref={ref} src={post.mediaUrl} className="absolute inset-0 w-full h-full object-contain bg-black" loop muted playsInline controls={false} />
+  if (url && post.mediaType === 'image') {
+    return <img src={url} alt="" className="absolute inset-0 w-full h-full object-contain bg-black" />
+  }
+  if (url) {
+    return <video ref={ref} src={url} className="absolute inset-0 w-full h-full object-contain bg-black" loop muted playsInline controls={false} />
   }
   return (
     <div className={`absolute inset-0 bg-gradient-to-br ${GRADIENTS[post.id % GRADIENTS.length]} flex items-center justify-center p-10`}>
@@ -44,10 +53,11 @@ function PostMedia({ post, active }: { post: Post; active: boolean }) {
 
 /** Vignette d'une publication (profils, liste de mes vidéos). */
 export function PostMiniature({ post }: { post: Post }) {
+  const url = useMediaUrl(post.mediaUrl)
   return (
     <div className={`aspect-[9/14] rounded-2xl overflow-hidden relative bg-gradient-to-br ${GRADIENTS[post.id % GRADIENTS.length]}`}>
-      {post.mediaUrl && post.mediaType === 'image' && <img src={post.mediaUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />}
-      {post.mediaUrl && post.mediaType !== 'image' && <video src={post.mediaUrl} className="absolute inset-0 w-full h-full object-cover" muted playsInline />}
+      {url && post.mediaType === 'image' && <img src={url} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+      {url && post.mediaType !== 'image' && <video src={url} className="absolute inset-0 w-full h-full object-cover" muted playsInline />}
       <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/60 to-transparent text-white text-xs">
         <p className="line-clamp-2 font-semibold">{post.caption || (post.mediaType === 'image' ? 'Photo' : 'Vidéo')}</p>
         <p className="opacity-80">❤️ {post.likes.length}</p>
