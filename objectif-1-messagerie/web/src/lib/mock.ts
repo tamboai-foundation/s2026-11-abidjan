@@ -185,7 +185,7 @@ export class MessagingBridgeMock implements MessagingBridge {
 
   private groupMembers = new Map<number, ConversationMember[]>()
   async members(conversationId: number) {
-    return this.groupMembers.get(conversationId) ?? [{ userId: ME, name: 'Moi', admin: true, status: 'active' as const }]
+    return this.groupMembers.get(conversationId) ?? [{ userId: ME, name: 'Moi', admin: true }]
   }
   private async setMember(conversationId: number, member: ConversationMember) {
     const others = (await this.members(conversationId)).filter((m) => m.userId !== member.userId)
@@ -195,12 +195,14 @@ export class MessagingBridgeMock implements MessagingBridge {
   }
   addMember(conversationId: number, userId: number) {
     const name = OTHERS.find((u) => u.id === userId)?.name ?? 'Utilisateur'
-    return this.setMember(conversationId, { userId, name, admin: false, status: 'active' })
+    return this.setMember(conversationId, { userId, name, admin: false })
   }
   async removeMember(conversationId: number, userId: number) {
-    const member = (await this.members(conversationId)).find((m) => m.userId === userId)
-    if (!member) throw new Error('NOT_A_MEMBER')
-    return this.setMember(conversationId, { ...member, status: 'removed', leftAt: Date.now() })
+    const current = await this.members(conversationId)
+    if (!current.some((m) => m.userId === userId)) throw new Error('NOT_A_MEMBER')
+    const next = current.filter((m) => m.userId !== userId)
+    this.groupMembers.set(conversationId, next)
+    return next
   }
   async leave(conversationId: number) {
     this.convs = this.convs.filter((c) => c.id !== conversationId)

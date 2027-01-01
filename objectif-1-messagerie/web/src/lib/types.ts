@@ -31,14 +31,11 @@ export type Conversation = {
   admin: boolean
 }
 
-/** Dernier passage d'une personne dans un groupe. */
+/** Membre actif d'un groupe. Les personnes parties ou retirées restent dans la base, pas dans cette liste. */
 export type ConversationMember = {
   userId: number
   name: string
   admin: boolean
-  status: 'active' | 'left' | 'removed'
-  /** Date de départ ; absente tant que la personne est membre. */
-  leftAt?: number
 }
 
 /** UI contract for the TModeler-backed account bridge. */

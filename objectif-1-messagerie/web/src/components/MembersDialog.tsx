@@ -2,16 +2,7 @@ import { useEffect, useState } from 'react'
 import { accountBridge, type Conversation, type ConversationMember, type MessagingBridge } from '../lib/bridge'
 import { Avatar, useBridge } from './Home'
 
-const day = (t: number) => new Date(t).toLocaleDateString('fr-FR')
-
-function describe(member: ConversationMember): string {
-  const when = member.leftAt ? ` le ${day(member.leftAt)}` : ''
-  if (member.status === 'left') return `A quitté le groupe${when}`
-  if (member.status === 'removed') return `Retiré du groupe${when}`
-  return member.admin ? 'Administrateur' : 'Membre'
-}
-
-/** Membres d'un groupe : tout le monde les voit, un administrateur en ajoute et en retire. */
+/** Membres actifs d'un groupe : tout le monde les voit, un administrateur en ajoute et en retire. */
 export default function MembersDialog({ conv, bridge, currentUserId, onClose }: {
   conv: Conversation
   bridge: MessagingBridge
@@ -33,8 +24,8 @@ export default function MembersDialog({ conv, bridge, currentUserId, onClose }: 
     }
   }, [bridge, conv.id])
 
-  const activeIds = new Set(members.filter((m) => m.status === 'active').map((m) => m.userId))
-  const candidates = users.filter((u) => !activeIds.has(u.id))
+  const memberIds = new Set(members.map((m) => m.userId))
+  const candidates = users.filter((u) => !memberIds.has(u.id))
 
   function apply(change: Promise<ConversationMember[]>) {
     setError('')
@@ -50,13 +41,13 @@ export default function MembersDialog({ conv, bridge, currentUserId, onClose }: 
         </div>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         {members.map((m) => (
-          <div key={m.userId} className={`flex items-center gap-3 ${m.status === 'active' ? '' : 'opacity-60'}`}>
+          <div key={m.userId} className="flex items-center gap-3">
             <Avatar name={m.name} size={36} />
             <div className="flex-1 min-w-0">
               <p className="font-semibold truncate">{m.name}{m.userId === currentUserId ? ' (vous)' : ''}</p>
-              <p className="text-xs text-secondary">{describe(m)}</p>
+              <p className="text-xs text-secondary">{m.admin ? 'Administrateur' : 'Membre'}</p>
             </div>
-            {conv.admin && m.status === 'active' && m.userId !== currentUserId && (
+            {conv.admin && m.userId !== currentUserId && (
               <button className="text-sm text-negative font-semibold" onClick={() => apply(bridge.removeMember(conv.id, m.userId))}>Retirer</button>
             )}
           </div>

@@ -98,36 +98,20 @@ object MessagingCore {
         ConversationMember.tms.save(member)
     }
 
+    /** La liste des membres : seulement les actifs. Les passages LEFT et REMOVED restent dans la base. */
     context(TmsScope)
-    private fun encodeMembers(conversationId: Long): String {
-        // Une seule ligne par personne : son dernier passage.
-        val latest = ConversationMember.tms.all()
-            .filter { it.conversation_._id_ == conversationId }
-            .groupBy { it.user_._id_ }
-            .map { (_, passages) -> passages.maxBy { it._id_ } }
-            .sortedBy { it._id_ }
-
-        return buildJsonArray {
-            latest.forEach { member ->
+    private fun encodeMembers(conversationId: Long): String =
+        buildJsonArray {
+            activeMembers(conversationId).sortedBy { it._id_ }.forEach { member ->
                 add(
                     buildJsonObject {
                         put("userId", JsonPrimitive(member.user_._id_.toDouble()))
                         put("name", JsonPrimitive(member.user_.name_))
                         put("admin", JsonPrimitive(member.role_ == MemberRole.ADMIN))
-                        put("status", JsonPrimitive(member.status_.name.lowercase()))
-                        if (member.status_ != MembershipStatus.ACTIVE) {
-                            put(
-                                "leftAt",
-                                JsonPrimitive(
-                                    member.leftAt_.toInstant(TimeZone.UTC).toEpochMilliseconds().toDouble(),
-                                ),
-                            )
-                        }
                     },
                 )
             }
         }.toString()
-    }
 
     context(TmsScope)
     private fun encodeConversations(user: User): String {
